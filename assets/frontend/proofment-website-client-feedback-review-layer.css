@@ -1,0 +1,910 @@
+/**
+ * proofment-website-client-feedback-review-layer.css
+ *
+ * Frontend review layer styles. This file is source, not generated or minified.
+ *
+ * License: GPL-2.0-or-later
+ */
+.proofment-website-client-feedback-layer {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 0 !important;
+  height: 0 !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: 0 !important;
+  max-height: 0 !important;
+  overflow: visible !important;
+  z-index: 2147482000;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: #172033;
+  pointer-events: none;
+}
+
+/* Defensive cleanup for stale pre-0.1.4 markup if a cached page shell is reused. */
+.proofment-website-client-feedback-toolbar,
+.proofment-website-client-feedback-summary {
+  display: none !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+.proofment-website-client-feedback-review-bar {
+  pointer-events: auto;
+  position: fixed !important;
+  left: 50%;
+  top: auto !important;
+  bottom: max(18px, env(safe-area-inset-bottom)) !important;
+  transform: translateX(-50%) !important;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  width: max-content;
+  max-width: min(900px, calc(100vw - 32px));
+  padding: 12px 14px 12px 16px;
+  background: rgba(255, 255, 255, .98);
+  border: 1px solid #d8e0ea;
+  border-radius: 14px;
+  box-shadow: 0 20px 70px rgba(15, 23, 42, .22);
+  z-index: 2147483000;
+}
+
+.proofment-website-client-feedback-review-copy {
+  min-width: 210px;
+}
+
+.proofment-website-client-feedback-review-copy strong {
+  display: block;
+  font-size: 14px;
+  line-height: 1.2;
+}
+
+.proofment-website-client-feedback-review-copy span {
+  display: block;
+  margin-top: 2px;
+  color: #526173;
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+.proofment-website-client-feedback-review-actions,
+.proofment-website-client-feedback-card-actions,
+.proofment-website-client-feedback-reply div,
+.proofment-website-client-feedback-composer footer,
+.proofment-website-client-feedback-approval footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.proofment-website-client-feedback-review-bar button,
+.proofment-website-client-feedback-panel button,
+.proofment-website-client-feedback-composer button,
+.proofment-website-client-feedback-approval button,
+.proofment-website-client-feedback-helper button,
+.proofment-website-client-feedback-reply-modal button {
+  border: 1px solid #c9d3df;
+  border-radius: 9px;
+  background: #fff;
+  color: #172033;
+  padding: 9px 11px;
+  font: 650 13px/1.2 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  cursor: pointer;
+}
+
+.proofment-website-client-feedback-review-actions button.is-disabled,
+.proofment-website-client-feedback-review-actions button:disabled {
+  opacity: .52;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.proofment-website-client-feedback-primary,
+.proofment-website-client-feedback-review-bar .proofment-website-client-feedback-primary,
+.proofment-website-client-feedback-helper .proofment-website-client-feedback-primary,
+.proofment-website-client-feedback-reply-modal .proofment-website-client-feedback-primary {
+  background: #1f6feb !important;
+  border-color: #1f6feb !important;
+  color: #fff !important;
+}
+
+.proofment-website-client-feedback-review-bar.is-commenting {
+  border-color: #f97316;
+  box-shadow: 0 20px 70px rgba(249, 115, 22, .26);
+}
+
+.proofment-website-client-feedback-comment-mode,
+.proofment-website-client-feedback-comment-mode body,
+.proofment-website-client-feedback-comment-mode body *:not(.proofment-website-client-feedback-layer):not(.proofment-website-client-feedback-layer *) {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Cpath fill='%231f6feb' d='M5 4h18a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H12l-6 5v-5H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z'/%3E%3Cpath fill='white' d='M8 9h12v2H8zm0 4h8v2H8z'/%3E%3C/svg%3E") 6 24, crosshair;
+}
+
+.proofment-website-client-feedback-cursor-label {
+  position: fixed !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  z-index: 2147483002;
+  pointer-events: none;
+  padding: 7px 9px;
+  background: #111827;
+  color: #fff;
+  border-radius: 999px;
+  font-size: 12px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, .22);
+}
+
+.proofment-website-client-feedback-cursor-icon {
+  position: relative;
+  display: inline-block;
+  width: 15px;
+  height: 11px;
+  border: 2px solid #fff;
+  border-radius: 5px;
+}
+
+.proofment-website-client-feedback-cursor-icon::after {
+  content: "";
+  position: absolute;
+  left: 3px;
+  bottom: -6px;
+  width: 6px;
+  height: 6px;
+  border-left: 2px solid #fff;
+  border-bottom: 2px solid #fff;
+  transform: skew(-22deg);
+  background: #111827;
+}
+
+.proofment-website-client-feedback-helper {
+  pointer-events: auto;
+  position: fixed !important;
+  top: 50% !important;
+  left: 50% !important;
+  transform: translate(-50%, -50%) !important;
+  width: min(460px, calc(100vw - 40px));
+  padding: 24px;
+  background: #fff;
+  border: 1px solid #d8e0ea;
+  border-radius: 18px;
+  box-shadow: 0 28px 90px rgba(15, 23, 42, .22);
+  z-index: 2147482999;
+}
+
+.proofment-website-client-feedback-helper h2 {
+  margin: 0 0 8px;
+  font-size: 22px;
+}
+
+.proofment-website-client-feedback-helper p {
+  margin: 0 0 14px;
+  color: #526173;
+  line-height: 1.45;
+}
+
+.proofment-website-client-feedback-helper div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.proofment-website-client-feedback-pins {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 0 !important;
+  height: 0 !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  overflow: visible !important;
+  pointer-events: none;
+  z-index: 2147481900;
+}
+
+.proofment-website-client-feedback-layer .proofment-website-client-feedback-pin {
+  appearance: none;
+  position: fixed !important;
+  display: inline-grid;
+  place-items: center;
+  width: 34px !important;
+  min-width: 34px !important;
+  max-width: 34px !important;
+  height: 34px !important;
+  min-height: 34px !important;
+  max-height: 34px !important;
+  margin: -17px 0 0 -17px !important;
+  padding: 0 !important;
+  border: 3px solid color-mix(in srgb, var(--proofment-website-client-feedback-pin-color, #f97316) 22%, #fff) !important;
+  border-radius: 50% !important;
+  background: var(--proofment-website-client-feedback-pin-color, #f97316) !important;
+  color: #fff !important;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, .25);
+  pointer-events: auto;
+  text-align: center;
+  font: 800 12px/1 system-ui, sans-serif;
+}
+
+.proofment-website-client-feedback-pin-number {
+  display: inline-block;
+  line-height: 1;
+}
+
+.proofment-website-client-feedback-pin-status {
+  position: absolute;
+  right: -2px;
+  bottom: -3px;
+  display: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: #14532d;
+  color: #fff;
+  font: 900 10px/16px system-ui, sans-serif;
+  box-shadow: 0 6px 14px rgba(15, 23, 42, .2);
+}
+
+.proofment-website-client-feedback-pin.is-resolved {
+  border-color: color-mix(in srgb, #22c55e 26%, #fff) !important;
+  background: #22c55e !important;
+}
+
+.proofment-website-client-feedback-pin.is-resolved .proofment-website-client-feedback-pin-status {
+  display: inline-block;
+}
+
+.proofment-website-client-feedback-pin.has-group .proofment-website-client-feedback-pin-group-count {
+  position: absolute;
+  right: -3px;
+  top: -4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #111827;
+  color: #fff;
+  font: 800 10px/18px system-ui, sans-serif;
+  box-shadow: 0 6px 16px rgba(15, 23, 42, .22);
+}
+
+.proofment-website-client-feedback-pin.is-highlighted {
+  outline: 5px solid rgba(31, 111, 235, .26);
+}
+
+.proofment-website-client-feedback-target-highlight {
+  outline: 4px solid rgba(31, 111, 235, .3) !important;
+  outline-offset: 4px !important;
+  transition: outline-color .2s ease;
+}
+
+.proofment-website-client-feedback-panel {
+  pointer-events: auto;
+  position: fixed !important;
+  top: var(--proofment-website-client-feedback-admin-offset, 0px) !important;
+  right: 0;
+  width: min(430px, 100vw);
+  height: calc(100vh - var(--proofment-website-client-feedback-admin-offset, 0px)) !important;
+  background: #fff;
+  border-left: 1px solid #d8e0ea;
+  box-shadow: -18px 0 60px rgba(15, 23, 42, .14);
+  padding: 20px;
+  overflow: auto;
+  z-index: 2147482998;
+}
+
+.proofment-website-client-feedback-panel header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.proofment-website-client-feedback-panel h2,
+.proofment-website-client-feedback-composer h2,
+.proofment-website-client-feedback-approval h2 {
+  margin: 0;
+  font-size: 21px;
+  line-height: 1.2;
+}
+
+.proofment-website-client-feedback-composer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.proofment-website-client-feedback-panel header p {
+  margin: 4px 0 0;
+  color: #526173;
+  font-size: 13px;
+}
+
+.proofment-website-client-feedback-panel-summary {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin: 16px 0 10px;
+}
+
+.proofment-website-client-feedback-panel-summary span {
+  border: 0;
+}
+
+.proofment-website-client-feedback-summary-pill {
+  display: block;
+  width: 100%;
+  padding: 8px 6px;
+  border: 1px solid #d8e0ea;
+  border-radius: 10px;
+  background: #f7f9fc;
+  color: #526173;
+  font-size: 11px;
+  line-height: 1.2;
+  text-align: center;
+  cursor: pointer;
+}
+
+.proofment-website-client-feedback-summary-pill strong {
+  display: block;
+  color: #172033;
+  font-size: 15px;
+}
+
+.proofment-website-client-feedback-summary-pill.is-active {
+  border-color: #1f6feb;
+  background: #eaf2ff;
+}
+
+.proofment-website-client-feedback-search {
+  display: block;
+  margin: 16px 0 10px;
+}
+
+.proofment-website-client-feedback-search-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 148px;
+  gap: 10px;
+  align-items: end;
+  margin: 14px 0 10px;
+}
+
+.proofment-website-client-feedback-search-row .proofment-website-client-feedback-search,
+.proofment-website-client-feedback-search-row .proofment-website-client-feedback-inline-select {
+  margin: 0;
+}
+
+.proofment-website-client-feedback-inline-select span,
+.proofment-website-client-feedback-search span {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.proofment-website-client-feedback-search input,
+.proofment-website-client-feedback-inline-select select,
+.proofment-website-client-feedback-composer textarea,
+.proofment-website-client-feedback-composer select,
+.proofment-website-client-feedback-approval textarea,
+.proofment-website-client-feedback-reply textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #b8c2cf;
+  border-radius: 10px;
+  padding: 10px;
+  font: inherit;
+}
+
+.proofment-website-client-feedback-search-row .proofment-website-client-feedback-search input,
+.proofment-website-client-feedback-search-row .proofment-website-client-feedback-inline-select select {
+  height: 42px;
+}
+
+.proofment-website-client-feedback-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin: 10px 0;
+  padding: 4px;
+  background: #f3f6fa;
+  border-radius: 12px;
+}
+
+.proofment-website-client-feedback-tabs button {
+  border-color: transparent;
+  background: transparent;
+}
+
+.proofment-website-client-feedback-tabs button.is-active {
+  background: #fff;
+  border-color: #d8e0ea;
+  box-shadow: 0 3px 12px rgba(15, 23, 42, .08);
+}
+
+.proofment-website-client-feedback-comment-card {
+  position: relative;
+  border: 1px solid #e1e7ef;
+  border-radius: 14px;
+  padding: 16px;
+  margin: 10px 0;
+  background: #fff;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, .05);
+}
+
+.proofment-website-client-feedback-comment-card.is-open {
+  border-color: color-mix(in srgb, var(--proofment-website-client-feedback-accent, #1f6feb) 40%, #d6e0ec);
+  box-shadow: 0 12px 30px rgba(15, 23, 42, .08);
+}
+
+.proofment-website-client-feedback-comment-card[data-status="resolved"] {
+  opacity: .94;
+}
+
+.proofment-website-client-feedback-comment-marker {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--proofment-website-client-feedback-accent, #1f6feb) 12%, #f7f9fc);
+  color: var(--proofment-website-client-feedback-accent, #1f6feb);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: .01em;
+}
+
+.proofment-website-client-feedback-comment-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.proofment-website-client-feedback-comment-thread-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  color: #526173;
+  font-size: 12px;
+  font-weight: 600;
+  justify-content: flex-end;
+  text-align: right;
+}
+
+.proofment-website-client-feedback-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+  color: #526173;
+  font-size: 12px;
+}
+
+.proofment-website-client-feedback-meta-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 9px;
+  border: 1px solid #d8e0ea;
+  border-radius: 999px;
+  background: #f7f9fc;
+  color: #172033;
+  font-weight: 650;
+}
+
+button.proofment-website-client-feedback-meta-pill {
+  cursor: pointer;
+}
+
+.proofment-website-client-feedback-meta-pill[data-priority-filter="high"] {
+  border-color: #f59e0b;
+  background: #fff7e6;
+}
+
+.proofment-website-client-feedback-meta-pill[data-priority-filter="normal"] {
+  border-color: #c9d3df;
+}
+
+.proofment-website-client-feedback-comment-card p,
+.proofment-website-client-feedback-replies p {
+  white-space: pre-wrap;
+  line-height: 1.45;
+}
+
+.proofment-website-client-feedback-comment-main {
+  margin-top: 2px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: #f1f1f1;
+}
+
+.proofment-website-client-feedback-comment-main-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.proofment-website-client-feedback-comment-author {
+  display: block;
+  color: #172033;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.proofment-website-client-feedback-comment-body {
+  margin: 0;
+  color: #172033;
+  font-size: 15px;
+}
+
+.proofment-website-client-feedback-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid #edf1f6;
+}
+
+.proofment-website-client-feedback-action-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid #d8e0ea;
+  border-radius: 12px;
+  background: #f7f9fc;
+  color: #172033;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  transition: background-color .18s ease, border-color .18s ease, transform .18s ease;
+}
+
+.proofment-website-client-feedback-action-button:hover,
+.proofment-website-client-feedback-action-button:focus-visible {
+  background: #eef4fb;
+  border-color: #c6d3e3;
+  color: #172033;
+  transform: translateY(-1px);
+}
+
+.proofment-website-client-feedback-action-button[data-jump] {
+  background: #f8fbff;
+}
+
+.proofment-website-client-feedback-action-button[data-reply] {
+  background: #f7f9fc;
+}
+
+.proofment-website-client-feedback-action-button[data-mark-done] {
+  margin-left: auto;
+  background: #f4fbf7;
+  border-color: #cfe5d8;
+}
+
+.proofment-website-client-feedback-action-button[data-mark-done]:hover,
+.proofment-website-client-feedback-action-button[data-mark-done]:focus-visible {
+  background: #eaf7ef;
+  border-color: #bddac8;
+  color: #172033;
+}
+
+.proofment-website-client-feedback-replies {
+  margin-top: 10px;
+}
+
+.proofment-website-client-feedback-reply-item {
+  padding: 10px 0;
+  border-top: 1px solid #edf1f6;
+}
+
+.proofment-website-client-feedback-reply-item:first-child {
+  padding-top: 12px;
+}
+
+.proofment-website-client-feedback-reply-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+
+.proofment-website-client-feedback-reply-author {
+  display: block;
+  color: #172033;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.proofment-website-client-feedback-reply-date {
+  color: #526173;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.proofment-website-client-feedback-reply-text {
+  margin: 0;
+  color: #526173;
+  font-size: 13px;
+}
+
+.proofment-website-client-feedback-reply {
+  margin-top: 10px;
+}
+
+.proofment-website-client-feedback-reply div {
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+
+.proofment-website-client-feedback-reply-error {
+  min-height: 18px;
+  color: #b42318;
+  font-size: 12px;
+}
+
+.proofment-website-client-feedback-reply.is-submitting button[type="submit"] {
+  opacity: .72;
+  pointer-events: none;
+}
+
+.proofment-website-client-feedback-reply-modal {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(15, 23, 42, .26);
+  pointer-events: auto;
+  z-index: 2147483001;
+}
+
+.proofment-website-client-feedback-reply-modal-card {
+  width: min(520px, calc(100vw - 32px));
+  background: #fff;
+  border: 1px solid #d8e0ea;
+  border-radius: 16px;
+  box-shadow: 0 24px 80px rgba(15, 23, 42, .24);
+  padding: 18px;
+}
+
+.proofment-website-client-feedback-reply-modal-card header,
+.proofment-website-client-feedback-reply-modal-card footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.proofment-website-client-feedback-reply-modal-card h3 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.2;
+}
+
+.proofment-website-client-feedback-reply-modal-card p {
+  margin: 8px 0 12px;
+  color: #526173;
+}
+
+.proofment-website-client-feedback-reply-modal-card textarea {
+  min-height: 140px;
+}
+
+.proofment-website-client-feedback-reply-modal-card header button,
+.proofment-website-client-feedback-reply-modal-card footer button {
+  min-width: 120px;
+  min-height: 52px;
+  padding: 0 22px;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+  box-sizing: border-box;
+}
+
+.proofment-website-client-feedback-reply-modal-card header button {
+  min-width: 110px;
+}
+
+.proofment-website-client-feedback-reply-modal-card footer {
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+.proofment-website-client-feedback-reply-modal-card footer button + button {
+  margin-left: 8px;
+}
+
+.proofment-website-client-feedback-reply-modal.is-submitting button[type="submit"] {
+  opacity: .72;
+  pointer-events: none;
+}
+
+.proofment-website-client-feedback-empty {
+  margin-top: 16px;
+  padding: 18px;
+  background: #f7f9fc;
+  border-radius: 14px;
+  text-align: center;
+}
+
+.proofment-website-client-feedback-empty strong {
+  display: block;
+  margin-bottom: 6px;
+}
+
+.proofment-website-client-feedback-empty p {
+  margin: 0 0 14px;
+  color: #526173;
+}
+
+.proofment-website-client-feedback-composer,
+.proofment-website-client-feedback-approval {
+  pointer-events: auto;
+  position: fixed !important;
+  width: min(380px, calc(100vw - 28px));
+  background: #fff;
+  border: 1px solid #d8e0ea;
+  border-radius: 14px;
+  box-shadow: 0 22px 70px rgba(15, 23, 42, .22);
+  padding: 16px;
+  z-index: 2147482150;
+}
+
+.proofment-website-client-feedback-approval {
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.proofment-website-client-feedback-composer textarea,
+.proofment-website-client-feedback-approval textarea {
+  min-height: 108px;
+  margin: 12px 0 10px;
+}
+
+.proofment-website-client-feedback-type-select {
+  display: grid;
+  grid-template-columns: auto minmax(132px, 1fr);
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  color: #526173;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.proofment-website-client-feedback-type-select select {
+  min-height: 38px;
+  padding: 7px 34px 7px 10px;
+}
+
+.proofment-website-client-feedback-priority {
+  display: inline-grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0;
+  margin: 0;
+  padding: 3px;
+  border: 1px solid #c9d3df;
+  border-radius: 999px;
+  background: #f3f6fa;
+}
+
+.proofment-website-client-feedback-priority label {
+  cursor: pointer;
+}
+
+.proofment-website-client-feedback-priority input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.proofment-website-client-feedback-priority span {
+  display: block;
+  min-width: 54px;
+  padding: 6px 9px;
+  border-radius: 999px;
+  color: #526173;
+  font-size: 12px;
+  font-weight: 750;
+  line-height: 1;
+  text-align: center;
+}
+
+.proofment-website-client-feedback-priority input:checked + span {
+  background: #1f6feb;
+  color: #fff;
+  box-shadow: 0 5px 14px rgba(31, 111, 235, .22);
+}
+
+.proofment-website-client-feedback-priority input:focus-visible + span {
+  outline: 2px solid #111827;
+  outline-offset: 2px;
+}
+
+.proofment-website-client-feedback-composer footer,
+.proofment-website-client-feedback-approval footer {
+  justify-content: flex-end;
+}
+
+.proofment-website-client-feedback-highlight {
+  position: fixed;
+  width: 58px;
+  height: 58px;
+  margin: -29px 0 0 -29px;
+  border: 3px solid #1f6feb;
+  border-radius: 50%;
+  z-index: 2147482180;
+  pointer-events: none;
+  animation: proofment-website-client-feedback-pulse 1s ease-in-out infinite;
+}
+
+@keyframes proofment-website-client-feedback-pulse {
+  0% { transform: scale(.75); opacity: .9; }
+  100% { transform: scale(1.6); opacity: 0; }
+}
+
+@media (max-width: 720px) {
+  .proofment-website-client-feedback-review-bar {
+    top: auto !important;
+    left: 8px !important;
+    right: 8px !important;
+    bottom: 8px;
+    transform: none;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .proofment-website-client-feedback-review-copy {
+    min-width: 0;
+  }
+
+  .proofment-website-client-feedback-review-actions {
+    overflow-x: auto;
+  }
+
+  .proofment-website-client-feedback-helper {
+    top: 48% !important;
+    left: 50% !important;
+    width: calc(100vw - 32px);
+    box-sizing: border-box;
+  }
+
+  .proofment-website-client-feedback-panel {
+    top: auto;
+    bottom: 0;
+    width: 100vw;
+    height: 72vh;
+    border-left: 0;
+    border-top: 1px solid #d8e0ea;
+    border-radius: 18px 18px 0 0;
+  }
+
+  .proofment-website-client-feedback-composer {
+    left: 8px !important;
+    right: 8px;
+    bottom: 8px;
+    top: auto !important;
+    width: auto;
+  }
+
+  .proofment-website-client-feedback-composer-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .proofment-website-client-feedback-search-row,
+  .proofment-website-client-feedback-type-select {
+    grid-template-columns: 1fr;
+  }
+}
