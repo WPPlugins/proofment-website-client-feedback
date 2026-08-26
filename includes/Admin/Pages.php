@@ -632,6 +632,7 @@ class Pages
             <p><?php esc_html_e('Copy this invite link now. For security, Proofment will not show this exact code again.', 'proofment-website-client-feedback'); ?></p>
             <input type="text" readonly value="<?php echo esc_url($link['url']); ?>">
             <button type="button" class="button proofment-website-client-feedback-copy"><?php esc_html_e('Copy link', 'proofment-website-client-feedback'); ?></button>
+            <span class="screen-reader-text" role="status" aria-live="polite" data-proofment-website-client-feedback-copy-status></span>
         </div>
         <?php
     }

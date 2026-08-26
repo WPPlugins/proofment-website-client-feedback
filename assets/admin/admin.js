@@ -41,15 +41,49 @@
       if (!input) {
         return;
       }
+
       input.select();
-      try {
-        navigator.clipboard.writeText(input.value);
-        button.textContent = 'Copied';
-      } catch (e) {
-        document.execCommand('copy');
-        button.textContent = 'Copied';
-      }
+      input.setSelectionRange(0, input.value.length);
+
+      copyText(input.value).then(function (copied) {
+        var status = button.parentElement.querySelector('[data-proofment-website-client-feedback-copy-status]');
+        var success = cfg.strings && cfg.strings.copySuccess ? cfg.strings.copySuccess : 'Copied';
+        var failure = cfg.strings && cfg.strings.copyFailure ? cfg.strings.copyFailure : 'Select and copy';
+        var label = copied ? success : failure;
+
+        button.textContent = label;
+        if (status) {
+          status.textContent = label;
+        }
+
+        window.setTimeout(function () {
+          button.textContent = cfg.strings && cfg.strings.copyLink ? cfg.strings.copyLink : 'Copy link';
+          if (status) {
+            status.textContent = '';
+          }
+        }, 2500);
+      });
     });
+  }
+
+  function copyText(value) {
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(value).then(function () {
+        return true;
+      }).catch(function () {
+        return fallbackCopy();
+      });
+    }
+
+    return Promise.resolve(fallbackCopy());
+  }
+
+  function fallbackCopy() {
+    try {
+      return document.execCommand('copy');
+    } catch (e) {
+      return false;
+    }
   }
 
   function initAdminCommentsSync() {

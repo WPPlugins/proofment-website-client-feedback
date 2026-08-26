@@ -48,6 +48,9 @@ class Assets
                 'postReply' => __('Reply', 'proofment-website-client-feedback'),
                 'noOpen' => __('No open comments in this view.', 'proofment-website-client-feedback'),
                 'noResolved' => __('No resolved comments in this view.', 'proofment-website-client-feedback'),
+                'copyLink' => __('Copy link', 'proofment-website-client-feedback'),
+                'copySuccess' => __('Copied', 'proofment-website-client-feedback'),
+                'copyFailure' => __('Select and copy', 'proofment-website-client-feedback'),
             ],
         ]);
     }

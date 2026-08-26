@@ -14,7 +14,7 @@
   var utils = modules.utils || {};
   var apiClient = modules.createApi ? modules.createApi(cfg, utils) : null;
 
-  window.ProofmentWebsiteClientFeedbackReviewLayerVersion = '1.0.0';
+  window.ProofmentWebsiteClientFeedbackReviewLayerVersion = '1.0.1';
 
   var state = {
     mode: 'navigate',
