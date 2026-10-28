@@ -14,7 +14,7 @@
   var utils = modules.utils || {};
   var apiClient = modules.createApi ? modules.createApi(cfg, utils) : null;
 
-  window.ProofmentWebsiteClientFeedbackReviewLayerVersion = '1.0.1';
+  window.ProofmentWebsiteClientFeedbackReviewLayerVersion = '1.0.2';
 
   var state = {
     mode: 'navigate',
@@ -491,7 +491,7 @@
       '<div class="proofment-website-client-feedback-comment-top"><div class="proofment-website-client-feedback-comment-marker">Comment ' + escapeHtml(String(commentNumber(comment))) + '</div><div class="proofment-website-client-feedback-comment-thread-meta"><span>' + escapeHtml(createdAt) + '</span><span>' + replyCount + ' ' + (replyCount === 1 ? 'reply' : 'replies') + '</span></div></div>' +
       '<div class="proofment-website-client-feedback-comment-main"><div class="proofment-website-client-feedback-comment-main-meta"><strong class="proofment-website-client-feedback-comment-author">' + escapeHtml(comment.author_name || '') + '</strong></div><p class="proofment-website-client-feedback-comment-body">' + escapeHtml(comment.comment_text || '') + '</p></div>' +
       '<div class="proofment-website-client-feedback-replies">' + (comment.replies || []).map(function (reply) { return '<div class="proofment-website-client-feedback-reply-item"><div class="proofment-website-client-feedback-reply-top"><strong class="proofment-website-client-feedback-reply-author">' + escapeHtml(reply.author_name || '') + '</strong><span class="proofment-website-client-feedback-reply-date">' + escapeHtml(formatCommentDate(reply && reply.created_at ? reply.created_at : '')) + '</span></div><p class="proofment-website-client-feedback-reply-text">' + escapeHtml(reply.reply_text || '') + '</p></div>'; }).join('') + '</div>' +
-      '<div class="proofment-website-client-feedback-card-actions"><button type="button" class="proofment-website-client-feedback-action-button" data-jump>Jump to spot</button>' + (cfg.adminPreviewComment ? '' : '<button type="button" class="proofment-website-client-feedback-action-button" data-reply>Reply</button>' + resolveButton(comment)) + '</div>';
+      '<div class="proofment-website-client-feedback-card-actions"><button type="button" class="proofment-website-client-feedback-action-button" data-jump>Jump to spot</button><button type="button" class="proofment-website-client-feedback-action-button" data-copy-comment title="Copy comment link">&#128279; Copy link</button>' + (cfg.adminPreviewComment ? '' : '<button type="button" class="proofment-website-client-feedback-action-button" data-reply>Reply</button>' + resolveButton(comment)) + '</div>';
     return card;
   }
 
@@ -881,6 +881,7 @@
     var summaryFilter = event.target.closest('[data-summary-filter]');
     var emptyFeedback = event.target.closest('[data-empty-feedback]');
     var jumpButton = event.target.closest('[data-jump]');
+    var copyButton = event.target.closest('[data-copy-comment]');
     var replyButton = event.target.closest('[data-reply]');
     var doneButton = event.target.closest('[data-mark-done]');
     var priorityFilter = event.target.closest('[data-priority-filter]');
@@ -916,6 +917,10 @@
         renderPanel();
       }
     }
+    if (copyButton) {
+      var copyComment = commentFromEventTarget(copyButton);
+      if (copyComment) copyCommentLink(copyComment, copyButton);
+    }
     if (replyButton) {
       var replyComment = commentFromEventTarget(replyButton);
       var replyCard = replyButton.closest('.proofment-website-client-feedback-comment-card');
@@ -933,6 +938,46 @@
       startCommentMode();
     }
   });
+
+  function copyCommentLink(comment, button) {
+    var url;
+    try {
+      url = new URL(comment.page_url, window.location.href);
+      if (url.origin !== window.location.origin) throw new Error('invalid');
+      ['proofment', 'proofment_website_client_feedback_review', 'proofment_website_client_feedback_admin_comment', 'proofment_comment'].forEach(function (key) { url.searchParams.delete(key); });
+      url.searchParams.set('proofment_comment', String(comment.comment_id));
+    } catch (e) { return; }
+    var value = url.toString();
+    function fallback() { window.prompt('Copy this comment link:', value); }
+    if (!navigator.clipboard || !window.isSecureContext) { fallback(); return; }
+    navigator.clipboard.writeText(value).then(function () {
+      button.textContent = 'Copied';
+      window.setTimeout(function () { button.textContent = '\u{1f517} Copy link'; }, 2500);
+    }).catch(fallback);
+  }
+
+  function openSharedComment() {
+    var raw = new URL(window.location.href).searchParams.get('proofment_comment');
+    if (!raw) return;
+    var comment = /^[1-9][0-9]*$/.test(raw) ? state.comments.find(function (item) { return String(item.comment_id) === raw; }) : null;
+    if (!comment) {
+      var notice = document.createElement('div');
+      notice.className = 'proofment-website-client-feedback-comment-notice';
+      notice.style.cssText = 'position:fixed;z-index:2147483647;top:20px;right:20px;background:#fff;color:#172033;padding:16px;border:1px solid #ccd5e0;border-radius:8px;box-shadow:0 4px 20px #0003';
+      notice.innerHTML = '<p>This comment is unavailable in the current review.</p><button type="button" data-access>Enter private review link</button> <button type="button" data-dismiss>Dismiss</button>';
+      document.body.appendChild(notice);
+      notice.querySelector('[data-dismiss]').onclick = function () { notice.remove(); };
+      notice.querySelector('[data-access]').onclick = function () { notice.remove(); if (window.ProofmentWebsiteClientFeedbackRequestAccess) window.ProofmentWebsiteClientFeedbackRequestAccess(); };
+      return;
+    }
+    state.activeTab = comment.status === 'resolved' ? 'resolved' : 'all';
+    state.filters = { type: 'all', priority: 'all' };
+    state.search = '';
+    state.openThreadId = comment.comment_id;
+    openPanel();
+    renderPins();
+    jumpToComment(comment);
+  }
 
   document.addEventListener('click', openComposer, true);
   document.addEventListener('mousemove', function (event) {
@@ -1229,13 +1274,17 @@
   }
 
   try {
-    loadComments();
+    var initialLoad = loadComments();
     if (cfg.adminPreviewComment) {
       openPanel();
       jumpToComment(cfg.adminPreviewComment);
     } else {
       startLiveUpdates();
-      showHelper();
+      if (new URL(window.location.href).searchParams.has('proofment_comment')) {
+        initialLoad.then(openSharedComment).catch(function () {});
+      } else {
+        showHelper();
+      }
     }
   } catch (e) {}
 })();

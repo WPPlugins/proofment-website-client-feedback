@@ -31,8 +31,16 @@
   }
 
   function freshUrl(path) {
-    var separator = path.indexOf('?') === -1 ? '?' : '&';
-    return cfg.restUrl + path + separator + '_proofment_website_client_feedback_ts=' + String(Date.now());
+    var parts = path.split('?');
+    var url = new URL(cfg.restUrl, window.location.href);
+    if (url.searchParams.has('rest_route')) {
+      url.searchParams.set('rest_route', url.searchParams.get('rest_route') + parts[0]);
+    } else {
+      url.pathname += parts[0];
+    }
+    new URLSearchParams(parts.slice(1).join('?')).forEach(function (value, key) { url.searchParams.append(key, value); });
+    url.searchParams.set('_proofment_website_client_feedback_ts', String(Date.now()));
+    return url.toString();
   }
 
   function clearProofmentStorage() {
@@ -133,7 +141,57 @@
     });
   }
 
+  function showCommentAccessPrompt() {
+    if (document.querySelector('[data-proofment-comment-access]')) return;
+    addIdentityStyles();
+    var root = document.createElement('div');
+    root.className = 'proofment-website-client-feedback-identity-root';
+    root.setAttribute('data-proofment-comment-access', '1');
+    root.innerHTML = '<div class="proofment-website-client-feedback-identity-backdrop"></div>' +
+      '<form class="proofment-website-client-feedback-identity-modal" aria-label="Access review">' +
+      '<h2>Access this review</h2><p>Enter the private review link shared with you to view this comment.</p>' +
+      '<label>Private review link<input name="invite" type="url" required autocomplete="off"></label>' +
+      '<div class="proofment-website-client-feedback-identity-error" role="alert"></div>' +
+      '<button type="submit">Continue</button> <button type="button" data-cancel>Cancel</button></form>';
+    document.body.appendChild(root);
+    var form = root.querySelector('form');
+    form.querySelector('input').focus();
+    form.querySelector('[data-cancel]').addEventListener('click', function () { root.remove(); });
+    form.addEventListener('submit', function (event) {
+      event.preventDefault();
+      var error = form.querySelector('[role="alert"]');
+      var code;
+      try {
+        var invite = new URL(form.elements.invite.value);
+        if (invite.origin !== window.location.origin || !invite.searchParams.get('proofment')) throw new Error('invalid');
+        code = invite.searchParams.get('proofment');
+        if (!/^[A-Za-z0-9]{8,16}$/.test(code)) throw new Error('invalid');
+      } catch (e) {
+        error.textContent = 'Enter a valid private review link for this website.';
+        return;
+      }
+      form.querySelector('[type="submit"]').disabled = true;
+      bootstrapInvite(code).then(function (result) {
+        if (!result || !result.has_invite_access) throw new Error('invalid');
+        root.remove();
+        if (currentUser && currentUser.isLoggedIn && cfg.restNonce) {
+          return exchangeWithCurrentUser('').catch(function () { showIdentityModal(''); });
+        }
+        showIdentityModal('');
+      }).catch(function () {
+        form.querySelector('[type="submit"]').disabled = false;
+        error.textContent = 'Unable to access this review. Check the private link and try again.';
+      });
+    });
+  }
+
+  window.ProofmentWebsiteClientFeedbackRequestAccess = showCommentAccessPrompt;
+
   function loadFullLayer(context) {
+    if (document.querySelector('.proofment-website-client-feedback-layer')) {
+      window.location.reload();
+      return;
+    }
     cleanupStaleLayer();
 
     window.ProofmentWebsiteClientFeedbackReview = {
@@ -412,6 +470,7 @@
 
     return inviteState().then(function (state) {
       if (!state || !state.has_invite_access) {
+        if (new URL(window.location.href).searchParams.has('proofment_comment')) showCommentAccessPrompt();
         return false;
       }
 
@@ -426,5 +485,7 @@
       showIdentityModal('');
       return true;
     });
-  }).catch(function () {});
+  }).catch(function () {
+    if (new URL(window.location.href).searchParams.has('proofment_comment')) showCommentAccessPrompt();
+  });
 })();

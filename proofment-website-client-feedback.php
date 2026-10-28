@@ -3,7 +3,7 @@
  * Plugin Name: Proofment – Website Client Feedback
  * Plugin URI: https://herospace.com/proofment-website-client-feedback/
  * Description: Proofment helps teams collect client comments directly on website pages, manage feedback threads, and approve pages without requiring client logins.
- * Version: 1.0.1
+ * Version: 1.0.2
  * Requires at least: 6.2
  * Requires PHP: 7.4
  * Author: Herospace
@@ -19,7 +19,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('PROOFMENT_WEBSITE_CLIENT_FEEDBACK_VERSION', '1.0.1');
+define('PROOFMENT_WEBSITE_CLIENT_FEEDBACK_VERSION', '1.0.2');
 define('PROOFMENT_WEBSITE_CLIENT_FEEDBACK_DB_VERSION', '1.1.0');
 define('PROOFMENT_WEBSITE_CLIENT_FEEDBACK_FILE', __FILE__);
 define('PROOFMENT_WEBSITE_CLIENT_FEEDBACK_DIR', plugin_dir_path(__FILE__));

@@ -21,8 +21,16 @@
   }
 
   function freshUrl(restUrl, path) {
-    var separator = path.indexOf('?') === -1 ? '?' : '&';
-    return restUrl + path + separator + '_proofment_website_client_feedback_ts=' + String(Date.now());
+    var parts = path.split('?');
+    var url = new URL(restUrl, window.location.href);
+    if (url.searchParams.has('rest_route')) {
+      url.searchParams.set('rest_route', url.searchParams.get('rest_route') + parts[0]);
+    } else {
+      url.pathname += parts[0];
+    }
+    new URLSearchParams(parts.slice(1).join('?')).forEach(function (value, key) { url.searchParams.append(key, value); });
+    url.searchParams.set('_proofment_website_client_feedback_ts', String(Date.now()));
+    return url.toString();
   }
 
   function clampViewport(value, min, max) {

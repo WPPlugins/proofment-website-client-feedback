@@ -99,6 +99,9 @@ class Sanitizer
 
         $blocked = [
             'proofment_website_client_feedback_review',
+            'proofment_comment',
+            'proofment',
+            'proofment_website_client_feedback_admin_comment',
             'utm_source',
             'utm_medium',
             'utm_campaign',

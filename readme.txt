@@ -4,7 +4,7 @@ Tags: client feedback, website feedback, page approval, review, comments
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.1
+Stable tag: 1.0.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -91,6 +91,9 @@ This plugin does not use a build step. All JavaScript and CSS source files are i
 If a future version introduces compiled or minified assets, the original source files and build instructions will be included in the plugin package or linked from a public source repository.
 
 == Changelog ==
+
+= 1.0.2 =
+Share direct links to comments with reviewers who have access.
 
 = 1.0.1 =
 Improved private review link copying with verified clipboard feedback and an accessible fallback.

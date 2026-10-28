@@ -33,6 +33,25 @@
 
   function initCopyButtons() {
     document.addEventListener('click', function (event) {
+      var commentButton = event.target.closest('[data-copy-comment-url]');
+      if (commentButton) {
+        var commentUrl;
+        try {
+          commentUrl = new URL(commentButton.getAttribute('data-copy-comment-url'), window.location.href);
+          if (commentUrl.origin !== window.location.origin) throw new Error('invalid');
+          ['proofment', 'proofment_website_client_feedback_review', 'proofment_website_client_feedback_admin_comment', 'proofment_comment'].forEach(function (key) { commentUrl.searchParams.delete(key); });
+          commentUrl.searchParams.set('proofment_comment', commentButton.getAttribute('data-copy-comment-id'));
+        } catch (e) { return; }
+        var link = commentUrl.toString();
+        var manual = function () { window.prompt('Copy this comment link:', link); };
+        if (!navigator.clipboard || !window.isSecureContext) { manual(); return; }
+        navigator.clipboard.writeText(link).then(function () {
+          var label = commentButton.textContent;
+          commentButton.textContent = 'Copied';
+          window.setTimeout(function () { commentButton.textContent = label; }, 2500);
+        }).catch(manual);
+        return;
+      }
       var button = event.target.closest('.proofment-website-client-feedback-copy');
       if (!button) {
         return;
@@ -130,7 +149,14 @@
       if (search) params.set('s', search);
       if (updatedSince) params.set('updated_since', updatedSince);
 
-      return cfg.restUrl + 'admin/comments?' + params.toString();
+      var url = new URL(cfg.restUrl, window.location.href);
+      if (url.searchParams.has('rest_route')) {
+        url.searchParams.set('rest_route', url.searchParams.get('rest_route') + 'admin/comments');
+      } else {
+        url.pathname += 'admin/comments';
+      }
+      params.forEach(function (value, key) { url.searchParams.append(key, value); });
+      return url.toString();
     }
 
     function requestComments(updatedSince) {
@@ -259,6 +285,7 @@
           '</dl>' +
           '<div class="proofment-website-client-feedback-comment-toolbar">' +
             '<a class="button proofment-website-client-feedback-button-secondary" href="' + escapeAttr(buildPreviewUrl(comment.page_url, comment.comment_id)) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(cfg.strings.viewComment) + '</a>' +
+            '<button type="button" class="button proofment-website-client-feedback-button-secondary" data-copy-comment-url="' + escapeAttr(comment.page_url) + '" data-copy-comment-id="' + escapeAttr(comment.comment_id) + '">Copy comment link</button>' +
             '<details class="proofment-website-client-feedback-inline-reply">' +
               '<summary class="button proofment-website-client-feedback-button-secondary">' + escapeHtml(replyLabel(replies.length)) + '</summary>' +
               '<div class="proofment-website-client-feedback-inline-reply-panel">' +

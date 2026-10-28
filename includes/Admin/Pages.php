@@ -366,6 +366,7 @@ class Pages
 
             <div class="proofment-website-client-feedback-comment-toolbar">
                 <a class="button proofment-website-client-feedback-button-secondary" href="<?php echo esc_url($this->admin_comment_preview_url((int) $comment['comment_id'], (string) $comment['page_url'])); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e('View comment', 'proofment-website-client-feedback'); ?></a>
+                <button type="button" class="button proofment-website-client-feedback-button-secondary" data-copy-comment-url="<?php echo esc_url($comment['page_url']); ?>" data-copy-comment-id="<?php echo esc_attr((string) $comment['comment_id']); ?>"><?php esc_html_e('Copy comment link', 'proofment-website-client-feedback'); ?></button>
                 <details class="proofment-website-client-feedback-inline-reply">
                     <summary class="button proofment-website-client-feedback-button-secondary"><?php echo esc_html($reply_label); ?></summary>
                     <div class="proofment-website-client-feedback-inline-reply-panel">
