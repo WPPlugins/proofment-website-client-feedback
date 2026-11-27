@@ -57,93 +57,72 @@ class Privacy
         return $erasers;
     }
 
+    private function personal_records(): array
+    {
+        return [
+            'reviewer_sessions' => ['reviewer_session_id', 'reviewer_email', ['reviewer_name', 'reviewer_email', 'created_at', 'last_seen_at', 'user_agent_summary']],
+            'comments' => ['comment_id', 'author_email', ['author_name', 'author_email', 'page_url', 'comment_text', 'created_at']],
+            'replies' => ['reply_id', 'author_email', ['author_name', 'author_email', 'reply_text', 'created_at']],
+            'page_approvals' => ['approval_id', 'reviewer_email', ['reviewer_name', 'reviewer_email', 'page_url', 'status', 'note', 'updated_at']],
+        ];
+    }
+
     public function export_personal_data(string $email_address, int $page = 1): array
     {
         global $wpdb;
-
-        $email = sanitize_email($email_address);
         $items = [];
-
-        if (is_email($email)) {
-            $reviewer_table = Schema::table('reviewer_sessions');
-            $comment_table = Schema::table('comments');
-            $reply_table = Schema::table('replies');
-
-            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- ProofmentWebsiteClientFeedback exports its own custom-table reviewer data through WordPress privacy tools.
-            $reviewers = $wpdb->get_results($wpdb->prepare("SELECT reviewer_name, reviewer_email, created_at, last_seen_at FROM {$reviewer_table} WHERE reviewer_email = %s LIMIT 100", $email), ARRAY_A);
-            foreach ($reviewers as $row) {
-                $items[] = [
-                    'group_id' => 'proofment-website-client-feedback-reviewer-sessions',
-                    'group_label' => __('Proofment reviewer sessions', 'proofment-website-client-feedback'),
-                    'item_id' => 'proofment-website-client-feedback-reviewer-' . md5(wp_json_encode($row)),
-                    'data' => [
-                        ['name' => __('Reviewer name', 'proofment-website-client-feedback'), 'value' => $row['reviewer_name']],
-                        ['name' => __('Reviewer email', 'proofment-website-client-feedback'), 'value' => $row['reviewer_email']],
-                        ['name' => __('Created', 'proofment-website-client-feedback'), 'value' => $row['created_at']],
-                        ['name' => __('Last seen', 'proofment-website-client-feedback'), 'value' => $row['last_seen_at']],
-                    ],
-                ];
-            }
-
-            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- ProofmentWebsiteClientFeedback exports its own custom-table reviewer data through WordPress privacy tools.
-            $comments = $wpdb->get_results($wpdb->prepare("SELECT page_url, comment_text, created_at FROM {$comment_table} WHERE author_email = %s LIMIT 100", $email), ARRAY_A);
-            foreach ($comments as $row) {
-                $items[] = [
-                    'group_id' => 'proofment-website-client-feedback-comments',
-                    'group_label' => __('Proofment comments', 'proofment-website-client-feedback'),
-                    'item_id' => 'proofment-website-client-feedback-comment-' . md5(wp_json_encode($row)),
-                    'data' => [
-                        ['name' => __('Page URL', 'proofment-website-client-feedback'), 'value' => $row['page_url']],
-                        ['name' => __('Comment', 'proofment-website-client-feedback'), 'value' => $row['comment_text']],
-                        ['name' => __('Created', 'proofment-website-client-feedback'), 'value' => $row['created_at']],
-                    ],
-                ];
-            }
-
-            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- ProofmentWebsiteClientFeedback exports its own custom-table reviewer data through WordPress privacy tools.
-            $replies = $wpdb->get_results($wpdb->prepare("SELECT reply_text, created_at FROM {$reply_table} WHERE author_email = %s LIMIT 100", $email), ARRAY_A);
-            foreach ($replies as $row) {
-                $items[] = [
-                    'group_id' => 'proofment-website-client-feedback-replies',
-                    'group_label' => __('Proofment replies', 'proofment-website-client-feedback'),
-                    'item_id' => 'proofment-website-client-feedback-reply-' . md5(wp_json_encode($row)),
-                    'data' => [
-                        ['name' => __('Reply', 'proofment-website-client-feedback'), 'value' => $row['reply_text']],
-                        ['name' => __('Created', 'proofment-website-client-feedback'), 'value' => $row['created_at']],
-                    ],
-                ];
+        $done = true;
+        if (is_email($email_address)) {
+            foreach ($this->personal_records() as $name => [$id, $email, $fields]) {
+                $table = Schema::table($name);
+                $columns = implode(', ', $fields);
+                $rows = $wpdb->get_results($wpdb->prepare(
+                    "SELECT {$id}, {$columns} FROM {$table} WHERE {$email} = %s ORDER BY {$id} LIMIT 100 OFFSET %d",
+                    $email_address, 100 * (max(1, $page) - 1)
+                ), ARRAY_A);
+                $done = $done && count($rows) < 100;
+                foreach ($rows as $row) {
+                    $data = [];
+                    foreach ($fields as $field) {
+                        $data[] = ['name' => ucfirst(str_replace('_', ' ', $field)), 'value' => (string) $row[$field]];
+                    }
+                    $items[] = ['group_id' => 'proofment-' . $name, 'group_label' => 'Proofment ' . str_replace('_', ' ', $name),
+                        'item_id' => 'proofment-' . $name . '-' . $row[$id], 'data' => $data];
+                }
             }
         }
-
-        return ['data' => $items, 'done' => true];
+        return ['data' => $items, 'done' => $done];
     }
 
     public function erase_personal_data(string $email_address, int $page = 1): array
     {
         global $wpdb;
-
-        $email = sanitize_email($email_address);
         $removed = false;
-
-        if (is_email($email)) {
-            foreach (['proofment_website_client_feedback_reviewer_sessions' => 'reviewer_email', 'proofment_website_client_feedback_comments' => 'author_email', 'proofment_website_client_feedback_replies' => 'author_email', 'proofment_website_client_feedback_page_approvals' => 'reviewer_email'] as $table => $column) {
-                // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- ProofmentWebsiteClientFeedback erases personal data from its own custom tables as part of WordPress privacy erasers.
-                $updated = $wpdb->update(
-                    $wpdb->prefix . $table,
-                    [$column => ''],
-                    [$column => $email],
-                    ['%s'],
-                    ['%s']
-                );
-                $removed = $removed || (bool) $updated;
+        $retained = false;
+        $done = true;
+        $messages = [];
+        if (is_email($email_address)) {
+            foreach ($this->personal_records() as $name => [$id, $email, $fields]) {
+                $table = Schema::table($name);
+                $ids = $wpdb->get_col($wpdb->prepare("SELECT {$id} FROM {$table} WHERE {$email} = %s ORDER BY {$id} LIMIT 100", $email_address));
+                $done = $done && count($ids) < 100;
+                $values = [$fields[0] => __('Anonymous', 'proofment-website-client-feedback'), $email => ''];
+                if ('reviewer_sessions' === $name) {
+                    $values += ['ip_hash' => null, 'user_agent_summary' => null, 'user_agent_hash' => null, 'revoked_at' => current_time('mysql')];
+                }
+                foreach ($ids as $key) {
+                    if (false === $wpdb->update($table, $values, [$id => $key, $email => $email_address])) {
+                        $messages[] = __('Some records could not be anonymized. Retry the erasure.', 'proofment-website-client-feedback');
+                        return ['items_removed' => $removed, 'items_retained' => true, 'messages' => $messages, 'done' => true];
+                    }
+                    $removed = true;
+                    $retained = $retained || 'reviewer_sessions' !== $name;
+                }
             }
         }
-
-        return [
-            'items_removed' => $removed,
-            'items_retained' => false,
-            'messages' => [],
-            'done' => true,
-        ];
+        if ($retained) {
+            $messages[] = __('Anonymized feedback and review decisions were retained.', 'proofment-website-client-feedback');
+        }
+        return ['items_removed' => $removed, 'items_retained' => $retained, 'messages' => $messages, 'done' => $done];
     }
 }

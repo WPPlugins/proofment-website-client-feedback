@@ -110,8 +110,8 @@ class Pages
             $this->redirect('proofment-website-client-feedback-sessions', ['proofment_website_client_feedback_notice' => 'deleted']);
         } elseif ('update_comment_status' === $action) {
             $status = Sanitizer::enum($this->request_post_raw('status'), ['open', 'resolved'], '');
-            if ($status) {
-                $this->repository->update_comment_status($this->request_post_int('comment_id'), $status, 'admin', get_current_user_id());
+            if (!$status || !$this->repository->update_comment_status($this->request_post_int('comment_id'), $status, 'admin', get_current_user_id())) {
+                wp_die('Unable to update comment.', '', ['back_link' => true]);
             }
             $this->redirect('proofment-website-client-feedback-comments', ['proofment_website_client_feedback_notice' => 'status']);
         } elseif ('admin_reply' === $action) {
@@ -193,7 +193,7 @@ class Pages
                         <?php foreach ($sessions as $session) : ?>
                             <tr>
                                 <td><strong><?php echo esc_html($session['session_name']); ?></strong></td>
-                                <td><span class="proofment-website-client-feedback-badge"><?php echo esc_html($this->label($session['status'])); ?></span></td>
+                                <td><span class="proofment-website-client-feedback-badge"><?php echo esc_html($this->label('active' === $session['status'] && !empty($session['expires_at']) && strtotime($session['expires_at']) <= time() ? 'expired' : $session['status'])); ?></span></td>
                                 <td><?php echo esc_html($this->label($session['scope_type'])); ?></td>
                                 <td><?php echo esc_html($session['expires_at'] ?: __('Never', 'proofment-website-client-feedback')); ?></td>
                                 <td><?php echo esc_html((string) $session['open_comments']); ?></td>
@@ -224,9 +224,10 @@ class Pages
                     <div class="proofment-website-client-feedback-form-field">
                         <label for="proofment-website-client-feedback-expiration-preset"><?php esc_html_e('Link expiration', 'proofment-website-client-feedback'); ?></label>
                         <select id="proofment-website-client-feedback-expiration-preset" name="expiration_preset" data-proofment-website-client-feedback-expiration>
-                            <option value="7"><?php esc_html_e('7 days', 'proofment-website-client-feedback'); ?></option>
-                            <option value="14" selected><?php esc_html_e('14 days', 'proofment-website-client-feedback'); ?></option>
-                            <option value="30"><?php esc_html_e('30 days', 'proofment-website-client-feedback'); ?></option>
+                            <?php $default_days = (int) (get_option('proofment_website_client_feedback_settings', [])['default_expiration_days'] ?? 14); ?>
+                            <?php foreach (array_unique([$default_days, 7, 14, 30]) as $days) : ?>
+                                <option value="<?php echo esc_attr($days); ?>" <?php selected($default_days, $days); ?>><?php echo esc_html(sprintf(__('%d days', 'proofment-website-client-feedback'), $days)); ?></option>
+                            <?php endforeach; ?>
                             <option value="none"><?php esc_html_e('No expiration', 'proofment-website-client-feedback'); ?></option>
                             <option value="custom"><?php esc_html_e('Custom date', 'proofment-website-client-feedback'); ?></option>
                         </select>
@@ -241,6 +242,7 @@ class Pages
                     <details class="proofment-website-client-feedback-advanced">
                         <summary><?php esc_html_e('Advanced options', 'proofment-website-client-feedback'); ?></summary>
                         <div class="proofment-website-client-feedback-form-field">
+                            <label>Starting page<input type="url" name="entry_url" value="<?php echo esc_url(home_url('/')); ?>"></label>
                             <label for="proofment-website-client-feedback-url-patterns"><?php esc_html_e('URL pattern rules', 'proofment-website-client-feedback'); ?></label>
                             <textarea id="proofment-website-client-feedback-url-patterns" name="allowed_url_patterns" rows="3" placeholder="/services/*"></textarea>
                             <span class="description"><?php esc_html_e('Leave this empty for a whole-site review. Add URL rules only if you need to lock the review round to a smaller area.', 'proofment-website-client-feedback'); ?></span>
@@ -266,6 +268,8 @@ class Pages
             'priority' => Sanitizer::enum($this->request_get_raw('priority'), ['normal', 'high'], ''),
             'search' => Sanitizer::text_field($this->request_get_raw('s'), 120),
         ];
+        $filters['page'] = max(1, $this->request_get_int('paged'));
+        $counts = $this->repository->comment_counts($session_id, $filters);
         $comments = $session_id > 0
             ? $this->repository->list_comments($session_id, '', $filters)
             : $this->repository->list_all_comments($filters);
@@ -295,7 +299,7 @@ class Pages
                 <section class="proofment-website-client-feedback-board-column">
                     <header class="proofment-website-client-feedback-board-header">
                         <h3><?php esc_html_e('Open', 'proofment-website-client-feedback'); ?></h3>
-                        <span class="proofment-website-client-feedback-board-count" data-proofment-website-client-feedback-open-count><?php echo esc_html((string) count($open_comments)); ?></span>
+                        <span class="proofment-website-client-feedback-board-count" data-proofment-website-client-feedback-open-count><?php echo esc_html((string) $counts['open']); ?></span>
                     </header>
                     <div class="proofment-website-client-feedback-board-stack" data-proofment-website-client-feedback-open-stack>
                         <?php if (!$open_comments) : ?>
@@ -311,7 +315,7 @@ class Pages
                 <section class="proofment-website-client-feedback-board-column">
                     <header class="proofment-website-client-feedback-board-header">
                         <h3><?php esc_html_e('Resolved', 'proofment-website-client-feedback'); ?></h3>
-                        <span class="proofment-website-client-feedback-board-count" data-proofment-website-client-feedback-resolved-count><?php echo esc_html((string) count($resolved_comments)); ?></span>
+                        <span class="proofment-website-client-feedback-board-count" data-proofment-website-client-feedback-resolved-count><?php echo esc_html((string) $counts['resolved']); ?></span>
                     </header>
                     <div class="proofment-website-client-feedback-board-stack" data-proofment-website-client-feedback-resolved-stack>
                         <?php if (!$resolved_comments) : ?>
@@ -327,6 +331,12 @@ class Pages
             </div>
         </div>
         <?php
+        echo wp_kses_post(paginate_links([
+            'base' => add_query_arg('paged', '%#%'),
+            'format' => '',
+            'current' => $filters['page'],
+            'total' => (int) ceil($counts['total'] / 50),
+        ]));
         $this->footer();
     }
 
@@ -548,15 +558,29 @@ class Pages
             $scope_type = 'url_patterns';
         }
 
+        $entry = esc_url_raw($this->request_post_raw('entry_url') ?: home_url('/'));
+        if (!(new \Herospace\ProofmentWebsiteClientFeedback\Security\PermissionService())->url_allowed(['scope_type' => $scope_type, 'allowed_url_patterns' => wp_json_encode($patterns)], $entry)) {
+            wp_die(esc_html__('Choose a starting page inside the round scope.', 'proofment-website-client-feedback'), '', ['back_link' => true]);
+        }
+
         $expires = null;
-        $expiration_preset = Sanitizer::enum($this->request_post_raw('expiration_preset'), ['7', '14', '30', 'none', 'custom'], '14');
+        $expiration_preset = $this->request_post_raw('expiration_preset');
+        $today = current_datetime()->setTime(0, 0);
         if ('custom' === $expiration_preset) {
-            $custom = Sanitizer::text_field($this->request_post_raw('expires_at'), 30);
-            if ($custom) {
-                $expires = $custom . ' 23:59:59';
+            $value = $this->request_post_raw('expires_at');
+            $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $value, wp_timezone());
+            if (!$date || $date->format('Y-m-d') !== $value || $date < $today) {
+                wp_die(esc_html__('Choose today or a future date.', 'proofment-website-client-feedback'), '', ['back_link' => true]);
             }
         } elseif ('none' !== $expiration_preset) {
-            $expires = gmdate('Y-m-d 23:59:59', strtotime('+' . (int) $expiration_preset . ' days'));
+            $days = filter_var($expiration_preset, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 365]]);
+            if (!$days) {
+                wp_die(esc_html__('Invalid expiration.', 'proofment-website-client-feedback'));
+            }
+            $date = $today->modify('+' . $days . ' days');
+        }
+        if (isset($date)) {
+            $expires = $date->setTime(23, 59, 59)->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');
         }
 
         $id = $this->repository->create_session([
@@ -565,15 +589,18 @@ class Pages
             'allowed_post_ids' => $post_ids,
             'allowed_url_patterns' => array_map(static fn($v) => Sanitizer::text_field($v, 191), $patterns),
             'expires_at' => $expires ?: null,
-            'entry_url' => home_url('/'),
+            'entry_url' => $entry,
             'settings' => [],
         ], $tokens->hash_secret($raw), $invite_code);
 
+        if (!$id) {
+            wp_die('Unable to create review round.', '', ['back_link' => true]);
+        }
         set_transient('proofment_website_client_feedback_new_link_' . get_current_user_id(), [
             'session_id' => $id,
             'url' => $this->review_url_for($invite_code, [
                 'scope_type' => $scope_type,
-                'entry_url' => home_url('/'),
+                'entry_url' => $entry,
                 'allowed_post_ids' => wp_json_encode($post_ids),
                 'allowed_url_patterns' => wp_json_encode(array_map(static fn($v) => Sanitizer::text_field($v, 191), $patterns)),
             ]),
@@ -589,7 +616,9 @@ class Pages
         $invite_code = $this->repository->generate_unique_invite_code($tokens);
         $session_id = $this->request_post_int('session_id');
 
-        $this->repository->regenerate_session_token($session_id, $tokens->hash_secret($raw), $invite_code);
+        if (!$this->repository->regenerate_session_token($session_id, $tokens->hash_secret($raw), $invite_code)) {
+            wp_die('Check the starting page before regenerating the link.', '', ['back_link' => true]);
+        }
         $session = $this->repository->get_session($session_id);
         set_transient('proofment_website_client_feedback_new_link_' . get_current_user_id(), [
             'session_id' => $session_id,
@@ -607,7 +636,7 @@ class Pages
 
         if ($comment && '' !== $text) {
             $user = wp_get_current_user();
-            $this->repository->create_reply([
+            $reply_id = $this->repository->create_reply([
                 'comment_id' => $comment_id,
                 'author_name' => $user->display_name ?: $user->user_login,
                 'author_email' => $user->user_email,
@@ -617,6 +646,9 @@ class Pages
             ]);
         }
 
+        if (empty($reply_id)) {
+            wp_die('Unable to save reply.', '', ['back_link' => true]);
+        }
         $this->redirect('proofment-website-client-feedback-comments', ['proofment_website_client_feedback_notice' => 'reply']);
     }
 

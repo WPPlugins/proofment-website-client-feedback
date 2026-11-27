@@ -48,16 +48,13 @@
       });
     }
 
-    function comments(updatedSince) {
-      var path = 'comments?reviewer_secret=' + encodeURIComponent(cfg.reviewerSecret) +
-        '&current_url=' + encodeURIComponent(window.location.href) +
-        '&sync=1';
+    function comments(updatedSince, page) {
+      var path = 'comments?current_url=' + encodeURIComponent(window.location.href) +
+        '&sync=1&page=' + (page || 1);
+      var target = new URL(window.location.href).searchParams.get('proofment_comment');
+      if (target) path += '&include_comment=' + encodeURIComponent(target);
 
-      if (updatedSince) {
-        path += '&updated_since=' + encodeURIComponent(updatedSince);
-      }
-
-      var headers = {};
+      var headers = { 'X-Proofment-Reviewer': cfg.reviewerSecret };
       if (cfg.restNonce) {
         headers['X-WP-Nonce'] = cfg.restNonce;
       }

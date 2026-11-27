@@ -103,7 +103,7 @@ class PermissionService
 
         $session = $this->repository->get_session($session_id);
 
-        if (!$session || !$this->session_is_active($session)) {
+        if (!$session || !$this->session_is_active($session) || !hash_equals(hash('sha256', $session['token_hash']), (string) ($payload['generation'] ?? ''))) {
             return new \WP_Error('proofment_website_client_feedback_invalid_session', __('Invalid or expired review session.', 'proofment-website-client-feedback'), ['status' => 403]);
         }
 

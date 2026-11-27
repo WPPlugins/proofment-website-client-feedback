@@ -416,7 +416,8 @@ class Notifications
                 nl2br(esc_html((string) ($comment['comment_text'] ?? ''))),
                 esc_html__('Reply', 'proofment-website-client-feedback'),
                 nl2br(esc_html((string) ($reply['reply_text'] ?? '')))
-            )
+            ),
+            $this->thread_url($comment), __('Open thread', 'proofment-website-client-feedback')
         );
     }
 
@@ -430,8 +431,15 @@ class Notifications
                 __('Comment', 'proofment-website-client-feedback') => '#' . (int) ($comment['comment_id'] ?? 0),
                 __('Page', 'proofment-website-client-feedback') => esc_url_raw((string) ($comment['page_url'] ?? '')),
             ],
-            nl2br(esc_html((string) ($comment['comment_text'] ?? '')))
+            nl2br(esc_html((string) ($comment['comment_text'] ?? ''))),
+            $this->thread_url($comment), __('Open thread', 'proofment-website-client-feedback')
         );
+    }
+
+    private function thread_url(array $comment): string
+    {
+        $url = remove_query_arg(['proofment', 'proofment_website_client_feedback_review', 'proofment_website_client_feedback_admin_comment'], $comment['page_url']);
+        return add_query_arg('proofment_comment', (int) $comment['comment_id'], $url);
     }
 
     private function wrap_email(string $headline, array $meta = [], string $body = '', string $button_url = '', string $button_label = ''): string

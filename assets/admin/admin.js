@@ -14,7 +14,8 @@
     expiration = expiration || document.querySelector('[data-proofment-website-client-feedback-expiration]');
     customDate = customDate || document.querySelector('[data-proofment-website-client-feedback-custom-date]');
     if (expiration && customDate) {
-      customDate.classList.toggle('is-hidden', expiration.value !== 'custom');
+      customDate.hidden = expiration.value !== 'custom';
+      customDate.querySelector('input').required = !customDate.hidden;
     }
   }
 
@@ -147,7 +148,7 @@
       if (type) params.set('type', type);
       if (priority) params.set('priority', priority);
       if (search) params.set('s', search);
-      if (updatedSince) params.set('updated_since', updatedSince);
+      params.set('page', board.dataset.page || '1');
 
       var url = new URL(cfg.restUrl, window.location.href);
       if (url.searchParams.has('rest_route')) {
@@ -325,8 +326,8 @@
         openComments.push(comment);
       });
 
-      openCount.textContent = String(openComments.length);
-      resolvedCount.textContent = String(resolvedComments.length);
+      openCount.textContent = String(state.counts.open);
+      resolvedCount.textContent = String(state.counts.resolved);
 
       openStack.innerHTML = openComments.length
         ? openComments.map(commentCardHtml).join('')
@@ -366,6 +367,7 @@
       requestComments(updatedSince).then(function (payload) {
         var comments = Array.isArray(payload.comments) ? payload.comments : [];
 
+        state.counts = payload.counts;
         if (payload.partial) {
           mergeComments(comments);
         } else {

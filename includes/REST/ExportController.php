@@ -49,7 +49,7 @@ class ExportController
             return new WP_Error('proofment_website_client_feedback_invalid_session', __('Review session not found.', 'proofment-website-client-feedback'), ['status' => 404]);
         }
 
-        $comments = $this->repository->list_comments($session_id);
+        $comments = $this->repository->export_comments($session_id);
 
         $filename = 'proofment-website-client-feedback-comments-' . $session_id . '-' . gmdate('Ymd-His') . '.csv';
 

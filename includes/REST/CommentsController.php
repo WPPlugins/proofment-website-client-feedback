@@ -116,15 +116,28 @@ class CommentsController
         $url = (string) $request->get_param('current_url');
         $normalized = Sanitizer::normalize_url($url);
         $filters = [];
+        if ($request->has_param('page')) {
+            $filters['page'] = max(1, absint($request['page']));
+        }
         $updated_since = $this->sanitize_updated_since((string) $request->get_param('updated_since'));
         if ($updated_since) {
             $filters['updated_since'] = $updated_since;
         }
         $comments = $this->repository->list_comments((int) $reviewer['session_id'], $normalized ?: '', $filters);
+        $target_id = absint($request->get_param('include_comment'));
+        if ($target_id && !in_array($target_id, array_map('intval', array_column($comments, 'comment_id')), true)) {
+            $target = $this->repository->get_comment($target_id);
+            if ($target && (int) $target['session_id'] === (int) $reviewer['session_id'] && $target['normalized_page_url'] === $normalized) {
+                $comments[] = $target;
+            }
+        }
         $settings = $this->reviewer_settings($reviewer);
         $show_email = !empty($settings['show_reviewer_emails_to_reviewers']);
         $formatted = $this->format_comments_with_replies($comments, $show_email);
         $approval = $normalized ? $this->repository->get_approval_for_page((int) $reviewer['session_id'], $normalized) : null;
+        if ($approval && !$show_email) {
+            unset($approval['reviewer_email']);
+        }
         $counts = [
             'total' => $normalized ? $this->repository->count_comments_for_page((int) $reviewer['session_id'], $normalized) : count($formatted),
             'open' => $normalized ? $this->repository->count_open_comments_for_page((int) $reviewer['session_id'], $normalized) : count(array_filter($formatted, static fn($comment) => 'resolved' !== ($comment['status'] ?? ''))),
@@ -213,7 +226,9 @@ class CommentsController
         }
 
         $id = $this->repository->create_comment($data);
-        $this->repository->reopen_approval_for_page((int) $reviewer['session_id'], $normalized);
+        if (!$id) {
+            return new WP_Error('save_failed', __('Unable to save comment.', 'proofment-website-client-feedback'), ['status' => 500]);
+        }
 
         return rest_ensure_response($this->format_comment_with_replies($this->repository->get_comment($id), false));
     }
@@ -233,15 +248,14 @@ class CommentsController
             $filters['updated_since'] = $updated_since;
         }
 
+        if ($request->has_param('page')) {
+            $filters['page'] = max(1, absint($request['page']));
+        }
         $comments = $session_id > 0
             ? $this->repository->list_comments($session_id, '', $filters)
             : $this->repository->list_all_comments($filters);
         $formatted = $this->format_comments_with_replies($comments, true);
-        $counts = [
-            'open' => count(array_filter($formatted, static fn($comment) => 'resolved' !== ($comment['status'] ?? 'open'))),
-            'resolved' => count(array_filter($formatted, static fn($comment) => 'resolved' === ($comment['status'] ?? ''))),
-            'total' => count($formatted),
-        ];
+        $counts = $this->repository->comment_counts($session_id, $filters);
 
         if (!empty($request->get_param('sync'))) {
             return rest_ensure_response([
@@ -267,13 +281,6 @@ class CommentsController
         }
 
         $updated = $this->repository->update_comment_status(absint($request['id']), $status, 'admin', get_current_user_id());
-        if ($updated && 'open' === $status) {
-            $comment = $this->repository->get_comment(absint($request['id']));
-            if ($comment) {
-                $this->repository->reopen_approval_for_page((int) ($comment['session_id'] ?? 0), (string) ($comment['normalized_page_url'] ?? ''));
-            }
-        }
-
         if (!$updated) {
             return new WP_Error('proofment_website_client_feedback_update_failed', __('Unable to update comment status.', 'proofment-website-client-feedback'), ['status' => 500]);
         }
@@ -309,12 +316,13 @@ class CommentsController
             return new WP_Error('proofment_website_client_feedback_not_allowed', __('You are not allowed to perform this action.', 'proofment-website-client-feedback'), ['status' => 429]);
         }
 
-        $next_status = 'resolved' === (string) $comment['status'] ? 'open' : 'resolved';
-        $this->repository->update_comment_status((int) $comment['comment_id'], $next_status, 'client', (int) $reviewer['reviewer_session_id']);
-        if ('open' === $next_status) {
-            $this->repository->reopen_approval_for_page((int) $reviewer['session_id'], (string) ($comment['normalized_page_url'] ?? ''));
+        $next_status = $request->get_param('status') ?? ('resolved' === $comment['status'] ? 'open' : 'resolved');
+        if (!in_array($next_status, ['open', 'resolved'], true)) {
+            return new WP_Error('invalid_status', 'Invalid comment status.', ['status' => 400]);
         }
-
+        if (!$this->repository->update_comment_status((int) $comment['comment_id'], $next_status, 'client', (int) $reviewer['reviewer_session_id'])) {
+            return new WP_Error('save_failed', 'Unable to update comment.', ['status' => 500]);
+        }
         return rest_ensure_response(['updated' => true]);
     }
 
@@ -346,7 +354,7 @@ class CommentsController
     private function validate(WP_REST_Request $request)
     {
         return $this->permissions->validate_reviewer_secret(
-            (string) $request->get_param('reviewer_secret'),
+            (string) ($request->get_header('X-Proofment-Reviewer') ?: $request->get_param('reviewer_secret')),
             (string) $request->get_param('current_url')
         );
     }

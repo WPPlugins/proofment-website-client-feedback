@@ -468,6 +468,10 @@
       return false;
     }
 
+    if (!cfg.hasInviteAccess && !cookieValue('proofment_website_client_feedback_has_invite')) {
+      if (new URL(window.location.href).searchParams.has('proofment_comment')) showCommentAccessPrompt();
+      return false;
+    }
     return inviteState().then(function (state) {
       if (!state || !state.has_invite_access) {
         if (new URL(window.location.href).searchParams.has('proofment_comment')) showCommentAccessPrompt();

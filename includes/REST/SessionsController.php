@@ -181,6 +181,9 @@ class SessionsController
             isset($_SERVER['HTTP_USER_AGENT']) ? sanitize_text_field(wp_unslash($_SERVER['HTTP_USER_AGENT'])) : ''
         );
 
+        if (!$reviewer_id) {
+            return new WP_Error('save_failed', 'Unable to save changes. Refresh and try again.', ['status' => 409]);
+        }
         if ($remember) {
             $this->set_reviewer_cookie($secret, $session);
             $this->set_identity_cookie(['name' => $name, 'email' => $email], $session);
@@ -343,13 +346,18 @@ class SessionsController
         $scope = Sanitizer::enum((string) $request->get_param('scope_type'), ['entire_site', 'url_patterns'], 'entire_site');
         $expires = Sanitizer::text_field((string) $request->get_param('expires_at'), 30);
 
+        $entry = esc_url_raw((string) $request->get_param('entry_url') ?: home_url('/'));
+        if (!(new \Herospace\ProofmentWebsiteClientFeedback\Security\PermissionService())->url_allowed(['scope_type' => $scope, 'allowed_url_patterns' => wp_json_encode((array) $request->get_param('allowed_url_patterns'))], $entry)) {
+            return new WP_Error('invalid_entry_url', __('Choose a starting page inside the round scope.', 'proofment-website-client-feedback'), ['status' => 400]);
+        }
+
         $data = [
             'session_name' => Sanitizer::text_field((string) $request->get_param('session_name')),
             'scope_type' => $scope,
             'allowed_post_ids' => [],
             'allowed_url_patterns' => array_filter(array_map(static fn($v) => Sanitizer::text_field((string) $v, 191), (array) $request->get_param('allowed_url_patterns'))),
             'expires_at' => $expires ?: null,
-            'entry_url' => home_url('/'),
+            'entry_url' => $entry,
             'settings' => [],
         ];
 
@@ -359,11 +367,14 @@ class SessionsController
 
         $id = $this->repository->create_session($data, $this->tokens->hash_secret($token), $invite_code);
 
+        if (!$id) {
+            return new WP_Error('save_failed', 'Unable to save changes. Refresh and try again.', ['status' => 409]);
+        }
         return rest_ensure_response([
             'session_id' => $id,
             'review_url' => $this->invite_url_for($invite_code, [
                 'scope_type' => $scope,
-                'entry_url' => home_url('/'),
+                'entry_url' => $entry,
                 'allowed_post_ids' => wp_json_encode([]),
                 'allowed_url_patterns' => wp_json_encode($data['allowed_url_patterns']),
             ]),
@@ -381,7 +392,9 @@ class SessionsController
             return new WP_Error('proofment_website_client_feedback_not_found', __('Review session not found.', 'proofment-website-client-feedback'), ['status' => 404]);
         }
 
-        $this->repository->regenerate_session_token($session_id, $this->tokens->hash_secret($token), $invite_code);
+        if (!$this->repository->regenerate_session_token($session_id, $this->tokens->hash_secret($token), $invite_code)) {
+            return new WP_Error('invalid_round', 'Check the starting page before regenerating the link.', ['status' => 400]);
+        }
 
         return rest_ensure_response([
             'session_id' => $session_id,
@@ -560,6 +573,7 @@ class SessionsController
         $token = $this->tokens->create_signed_state([
             'session_id' => $session_id,
             'exp' => $expires,
+            'generation' => hash('sha256', $session['token_hash']),
         ], 'proofment_website_client_feedback_invite_access');
 
         $this->set_cookie_value('proofment_website_client_feedback_invite_access', $token, $expires, true);

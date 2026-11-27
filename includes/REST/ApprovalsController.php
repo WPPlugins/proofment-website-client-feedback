@@ -112,7 +112,7 @@ class ApprovalsController
             return new WP_Error('proofment_website_client_feedback_invalid_approval', __('You are not allowed to perform this action.', 'proofment-website-client-feedback'), ['status' => 400]);
         }
 
-        if ($this->repository->count_open_comments_for_page((int) $reviewer['session_id'], $normalized) > 0) {
+        if ('needs_work' !== $status && $this->repository->count_open_comments_for_page((int) $reviewer['session_id'], $normalized) > 0) {
             return new WP_Error('proofment_website_client_feedback_comments_open', __('Resolve all open comments before approving this page.', 'proofment-website-client-feedback'), ['status' => 400]);
         }
 
@@ -128,6 +128,9 @@ class ApprovalsController
             'note' => Sanitizer::plain_text((string) $request->get_param('note'), 3000),
         ]);
 
+        if (!$id) {
+            return new WP_Error('save_failed', 'Unable to save changes. Refresh and try again.', ['status' => 409]);
+        }
         return rest_ensure_response([
             'approval_id' => $id,
             'status' => $status,

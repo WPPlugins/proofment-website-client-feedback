@@ -17,14 +17,8 @@ class Activator
 {
     public static function activate(): void
     {
-        Schema::create_or_update();
+        Plugin::instance()->maybe_migrate_database();
         Capabilities::add();
-
-        if (false === get_option('proofment_website_client_feedback_db_version', false)) {
-            add_option('proofment_website_client_feedback_db_version', PROOFMENT_WEBSITE_CLIENT_FEEDBACK_DB_VERSION, '', false);
-        } else {
-            update_option('proofment_website_client_feedback_db_version', PROOFMENT_WEBSITE_CLIENT_FEEDBACK_DB_VERSION, false);
-        }
 
         if (false === get_option('proofment_website_client_feedback_settings', false)) {
             add_option('proofment_website_client_feedback_settings', self::default_settings(), '', false);

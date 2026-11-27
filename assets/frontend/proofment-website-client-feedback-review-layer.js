@@ -18,6 +18,7 @@
 
   var state = {
     mode: 'navigate',
+    commentPage: 1,
     comments: [],
     activeTab: 'open',
     panelOpen: false,
@@ -148,10 +149,10 @@
       return Promise.resolve(state.comments);
     }
     if (apiClient && apiClient.comments) {
-      return apiClient.comments(updatedSince || '');
+      return apiClient.comments('', state.commentPage);
     }
-    var url = freshUrl('comments?reviewer_secret=' + encodeURIComponent(cfg.reviewerSecret) + '&current_url=' + encodeURIComponent(window.location.href));
-    return window.fetch(url, { credentials: 'same-origin', cache: 'no-store' }).then(function (res) {
+    var url = freshUrl('comments?current_url=' + encodeURIComponent(window.location.href));
+    return window.fetch(url, { headers: { 'X-Proofment-Reviewer': cfg.reviewerSecret }, credentials: 'same-origin', cache: 'no-store' }).then(function (res) {
       if (!res.ok) throw new Error('Proofment request failed');
       return res.json();
     });
@@ -186,7 +187,7 @@
   }
 
   function updateCount() {
-    var open = state.comments.filter(function (c) { return c.status !== 'resolved'; }).length;
+    var open = openCommentCount();
     commentCount = root.querySelector('[data-comment-count]');
     if (commentCount) commentCount.textContent = String(open);
     syncApproveActionState();
@@ -206,21 +207,16 @@
   }
 
   function openCommentCount() {
-    return state.comments.filter(function (comment) {
-      return comment.status !== 'resolved';
-    }).length;
+    return Number(state.pageCounts.open || 0);
   }
 
   function syncApproveActionState() {
     var approveButton = root.querySelector('[data-action="approve"]');
     if (!approveButton) return;
+    approveButton.hidden = !cfg.settings || !cfg.settings.allow_client_page_approval;
     var blocked = openCommentCount() > 0;
-    var complete = !!(state.pageApproval && ['approved', 'approved_with_changes', 'needs_work'].indexOf(String(state.pageApproval.status || '')) !== -1 && !blocked);
-    approveButton.disabled = blocked;
-    approveButton.classList.toggle('is-disabled', blocked);
-    approveButton.setAttribute('aria-disabled', blocked ? 'true' : 'false');
-    approveButton.title = blocked ? 'Resolve all open comments before approving this page.' : '';
-    approveButton.textContent = complete ? 'Complete' : 'Approve page';
+    var labels = { approved: 'Approved', approved_with_changes: 'Approved with changes', needs_work: 'Needs work' };
+    approveButton.textContent = labels[(state.pageApproval || {}).status] || (blocked ? 'Review decision' : 'Approve page');
   }
 
   function showHelper() {
@@ -397,8 +393,11 @@
 
   function renderPanel(forcedList) {
     if (!panel) return;
+    var search = panel.querySelector('input[type="search"]');
+    var restoreSearch = search && search === document.activeElement;
+    var caret = restoreSearch ? search.selectionStart : 0;
     var comments = forcedList || filteredComments();
-    var openCount = state.comments.filter(function (c) { return c.status !== 'resolved'; }).length;
+    var openCount = openCommentCount();
     var summary = panelSummary();
     panel.innerHTML = '' +
       '<header><div><h2>Comments</h2><p>' + openCount + ' open ' + (openCount === 1 ? 'item' : 'items') + '</p></div><button type="button" data-close aria-label="Close comments">Close</button></header>' +
@@ -411,6 +410,19 @@
       '<div class="proofment-website-client-feedback-search-row"><label class="proofment-website-client-feedback-search"><span>Search</span><input type="search" value="' + escapeAttr(state.search) + '" placeholder="Find feedback"></label><label class="proofment-website-client-feedback-inline-select"><span>Type</span><select data-filter-type><option value="all">All types</option><option value="general">General</option><option value="content">Content</option><option value="design">Design</option><option value="bug">Bug</option><option value="question">Question</option></select></label></div>' +
       '<div class="proofment-website-client-feedback-comment-list"></div>';
 
+    if (restoreSearch) {
+      search = panel.querySelector('input[type="search"]');
+      search.focus();
+      search.setSelectionRange(caret, caret);
+    }
+    var pages = Math.ceil(state.pageCounts.total / 50);
+    if (pages > 1) {
+      var nav = document.createElement('nav');
+      nav.innerHTML = '<button data-page-step="-1">Previous</button> Page ' + state.commentPage + ' of ' + pages + ' <button data-page-step="1">Next</button>';
+      nav.firstElementChild.disabled = state.commentPage <= 1;
+      nav.lastElementChild.disabled = state.commentPage >= pages;
+      panel.appendChild(nav);
+    }
     var typeSelect = panel.querySelector('[data-filter-type]');
     if (typeSelect) typeSelect.value = state.filters.type;
 
@@ -509,7 +521,7 @@
   function markDone(comment) {
     if (cfg.adminPreviewComment) return;
     if (!canResolveComment(comment)) return;
-    api('comments/' + comment.comment_id + '/resolve', 'POST', {}).then(function () {
+    api('comments/' + comment.comment_id + '/resolve', 'POST', { status: comment.status === 'resolved' ? 'open' : 'resolved' }).then(function () {
       state.openThreadId = comment.comment_id;
       loadComments({ forcePanel: true, fullRefresh: true });
     }).catch(function () {});
@@ -729,9 +741,11 @@
           restoreCommentMode();
           window.setTimeout(function () { schedulePositionPins(payload); }, 120);
         });
-      }).catch(function () {
-        closeComposer();
-        cancelCommentMode();
+      }).catch(function (error) {
+        var message = composer.querySelector('[role="alert"]') || document.createElement('p');
+        message.setAttribute('role', 'alert');
+        message.textContent = error.message || 'Unable to save feedback. Please retry.';
+        composer.appendChild(message);
       });
     });
   }
@@ -798,7 +812,7 @@
 
   function openApproval() {
     if (cfg.adminPreviewComment) return;
-    if (openCommentCount() > 0) return;
+    if (!cfg.settings.allow_client_page_approval) return;
     cancelCommentMode();
     closeComposer();
     hideCursorLabel();
@@ -812,6 +826,12 @@
       '<textarea name="note" placeholder="Optional note"></textarea>' +
       '<footer><button type="button" data-cancel>Cancel</button><button class="proofment-website-client-feedback-primary" type="submit">Mark as done</button></footer>';
     root.appendChild(modal);
+    if (openCommentCount() > 0) {
+      modal.querySelectorAll('input[name="status"]').forEach(function (input) {
+        input.disabled = input.value !== 'needs_work';
+        input.checked = !input.disabled;
+      });
+    }
     modal.querySelector('[data-cancel]').addEventListener('click', function () { modal.remove(); });
     modal.addEventListener('submit', function (event) {
       event.preventDefault();
@@ -819,7 +839,12 @@
         state.pageApproval = response || null;
         syncApproveActionState();
         modal.remove();
-      }).catch(function () { modal.remove(); });
+      }).catch(function (error) {
+        var message = modal.querySelector('[role="alert"]') || document.createElement('p');
+        message.setAttribute('role', 'alert');
+        message.textContent = error.message || 'Unable to save approval. Please retry.';
+        modal.appendChild(message);
+      });
     });
   }
 
@@ -876,6 +901,12 @@
   });
 
   panel.addEventListener('click', function (event) {
+    var step = event.target.closest('[data-page-step]');
+    if (step) {
+      state.commentPage += Number(step.dataset.pageStep);
+      loadComments({ fullRefresh: true, forcePanel: true });
+      return;
+    }
     var close = event.target.closest('[data-close]');
     var sectionToggle = event.target.closest('[data-section-toggle]');
     var summaryFilter = event.target.closest('[data-summary-filter]');
@@ -1017,8 +1048,8 @@
       position: 'fixed',
       left: '50%',
       right: 'auto',
-      top: 'auto',
-      bottom: '18px',
+      top: cfg.settings && cfg.settings.toolbar_position === 'top' ? 'calc(var(--proofment-website-client-feedback-admin-offset, 0px) + 18px)' : 'auto',
+      bottom: cfg.settings && cfg.settings.toolbar_position === 'top' ? 'auto' : '18px',
       transform: 'translateX(-50%)',
       pointerEvents: 'auto',
       zIndex: '2147483000',

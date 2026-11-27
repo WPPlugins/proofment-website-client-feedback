@@ -37,7 +37,13 @@ class Plugin
 
     public function run(): void
     {
-        add_action('init', [$this, 'maybe_migrate_database']);
+        $this->maybe_migrate_database();
+        if (get_option('proofment_website_client_feedback_db_version') !== PROOFMENT_WEBSITE_CLIENT_FEEDBACK_DB_VERSION) {
+            add_action('admin_notices', static function () {
+                echo '<div class="notice notice-error"><p>Proofment database upgrade is pending. Check the database error log and reload.</p></div>';
+            });
+            return;
+        }
         add_action('init', [$this, 'maybe_purge_old_activity']);
 
         (new Routes())->register_hooks();
@@ -54,9 +60,20 @@ class Plugin
         $installed = get_option('proofment_website_client_feedback_db_version', '0');
 
         if (version_compare($installed, PROOFMENT_WEBSITE_CLIENT_FEEDBACK_DB_VERSION, '<')) {
-            Schema::create_or_update();
+            global $wpdb;
+            $lock = 'proofment-' . md5(DB_NAME . $wpdb->prefix);
+            if (!(int) $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, 15)', $lock))) {
+                return;
+            }
+            try {
+                if (!Schema::create_or_update()) {
+                    return;
+                }
             (new Repository())->ensure_session_invite_codes(new TokenService());
             update_option('proofment_website_client_feedback_db_version', PROOFMENT_WEBSITE_CLIENT_FEEDBACK_DB_VERSION, false);
+            } finally {
+                $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $lock));
+            }
         }
     }
 

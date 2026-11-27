@@ -20,7 +20,7 @@ class Schema
         return $wpdb->prefix . 'proofment_website_client_feedback_' . $name;
     }
 
-    public static function create_or_update(): void
+    public static function create_or_update(): bool
     {
         global $wpdb;
 
@@ -34,6 +34,15 @@ class Schema
         $replies = self::table('replies');
         $approvals = self::table('page_approvals');
         $activity = self::table('activity');
+
+        // Older versions indexed the entire varchar column. Drop that index before widening it.
+        foreach ([$comments, $approvals] as $table) {
+            if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($table))) === $table
+                && $wpdb->get_var("SHOW INDEX FROM {$table} WHERE Key_name = 'normalized_page_url'")
+                && false === $wpdb->query("ALTER TABLE {$table} DROP INDEX normalized_page_url")) {
+                return false;
+            }
+        }
 
         dbDelta("CREATE TABLE {$sessions} (
             session_id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -84,7 +93,8 @@ class Schema
             session_id bigint(20) unsigned NOT NULL,
             reviewer_session_id bigint(20) unsigned NULL,
             page_url text NOT NULL,
-            normalized_page_url varchar(191) NOT NULL,
+            normalized_page_url text NOT NULL,
+            page_hash char(64) NULL,
             post_id bigint(20) unsigned NULL,
             dom_selector varchar(255) NULL,
             element_label varchar(191) NULL,
@@ -122,7 +132,7 @@ class Schema
             PRIMARY KEY  (comment_id),
             KEY session_id (session_id),
             KEY reviewer_session_id (reviewer_session_id),
-            KEY normalized_page_url (normalized_page_url),
+            KEY round_page (session_id,page_hash),
             KEY status (status),
             KEY priority (priority),
             KEY created_at (created_at),
@@ -149,7 +159,8 @@ class Schema
             session_id bigint(20) unsigned NOT NULL,
             reviewer_session_id bigint(20) unsigned NULL,
             page_url text NOT NULL,
-            normalized_page_url varchar(191) NOT NULL,
+            normalized_page_url text NOT NULL,
+            page_hash char(64) NULL,
             post_id bigint(20) unsigned NULL,
             status varchar(40) NOT NULL DEFAULT 'not_reviewed',
             reviewer_name varchar(191) NOT NULL,
@@ -160,7 +171,7 @@ class Schema
             PRIMARY KEY  (approval_id),
             KEY session_id (session_id),
             KEY reviewer_session_id (reviewer_session_id),
-            KEY normalized_page_url (normalized_page_url),
+            KEY round_page (session_id,page_hash),
             KEY status (status),
             KEY updated_at (updated_at)
         ) {$charset};");
@@ -181,5 +192,49 @@ class Schema
             KEY activity_type (activity_type),
             KEY created_at (created_at)
         ) {$charset};");
+        return self::backfill_pages();
+    }
+
+    private static function backfill_pages(): bool
+    {
+        global $wpdb;
+        $comments = self::table('comments');
+        $approvals = self::table('page_approvals');
+        foreach ([$comments => 'comment_id', $approvals => 'approval_id'] as $table => $id) {
+            do {
+                $rows = $wpdb->get_results("SELECT {$id}, page_url FROM {$table} WHERE page_hash IS NULL ORDER BY {$id} LIMIT 250", ARRAY_A);
+                if ($wpdb->last_error) {
+                    return false;
+                }
+                foreach ($rows as $row) {
+                    $url = \Herospace\ProofmentWebsiteClientFeedback\Security\Sanitizer::normalize_url($row['page_url']);
+                    $values = ['page_hash' => $url ? hash('sha256', $url) : ''];
+                    if ($url) {
+                        $values['normalized_page_url'] = $url;
+                    } elseif ($table === $approvals) {
+                        $values['status'] = 'in_review';
+                    }
+                    if (false === $wpdb->update($table, $values, [$id => $row[$id]])) {
+                        return false;
+                    }
+                }
+            } while (count($rows) === 250);
+        }
+
+        // Unknown identities keep a distinct key and are excluded from sign-off.
+        if (false === $wpdb->query("UPDATE {$approvals} SET page_hash = CONCAT('unknown-', approval_id) WHERE page_hash = ''")
+            || false === $wpdb->query("DELETE older FROM {$approvals} older JOIN {$approvals} newer
+                ON older.session_id = newer.session_id AND older.page_hash = newer.page_hash
+                AND (older.updated_at < newer.updated_at OR (older.updated_at = newer.updated_at AND older.approval_id < newer.approval_id))")
+            || false === $wpdb->query("UPDATE {$approvals} a SET status = 'in_review' WHERE status IN ('approved','approved_with_changes')
+                AND EXISTS (SELECT 1 FROM {$comments} c WHERE c.session_id = a.session_id AND c.status <> 'resolved'
+                AND (c.page_hash = a.page_hash OR c.page_hash = ''))")) {
+            return false;
+        }
+        $index = "SHOW INDEX FROM {$approvals} WHERE Key_name = 'decision_page' AND Non_unique = 0";
+        if (!$wpdb->get_var($index) && false === $wpdb->query("ALTER TABLE {$approvals} ADD UNIQUE KEY decision_page (session_id,page_hash)")) {
+            return false;
+        }
+        return count($wpdb->get_results($index)) === 2;
     }
 }

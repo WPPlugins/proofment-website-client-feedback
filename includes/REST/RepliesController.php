@@ -113,6 +113,9 @@ class RepliesController
             'actor_id' => (int) $reviewer['reviewer_session_id'],
         ]);
 
+        if (!$id) {
+            return new WP_Error('save_failed', 'Unable to save changes. Refresh and try again.', ['status' => 409]);
+        }
         return rest_ensure_response(['reply_id' => $id]);
     }
 
@@ -138,6 +141,9 @@ class RepliesController
             'actor_id' => get_current_user_id(),
         ]);
 
+        if (!$id) {
+            return new WP_Error('save_failed', 'Unable to save changes. Refresh and try again.', ['status' => 409]);
+        }
         return rest_ensure_response(['reply_id' => $id]);
     }
 }

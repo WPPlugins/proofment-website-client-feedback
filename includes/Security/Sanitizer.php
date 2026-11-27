@@ -100,6 +100,7 @@ class Sanitizer
         $blocked = [
             'proofment_website_client_feedback_review',
             'proofment_comment',
+            'proofment_summary',
             'proofment',
             'proofment_website_client_feedback_admin_comment',
             'utm_source',
@@ -123,7 +124,7 @@ class Sanitizer
             $normalized .= '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
         }
 
-        return substr($normalized, 0, 191);
+        return $normalized;
     }
 
     public static function current_url(): string
