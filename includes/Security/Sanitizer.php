@@ -73,6 +73,9 @@ class Sanitizer
         $parsed = wp_parse_url($url);
 
         if (!$parsed || empty($parsed['host'])) {
+            if (0 !== strpos($url, '/') || 0 === strpos($url, '//')) {
+                return false;
+            }
             $url = home_url('/' . ltrim($url, '/'));
             $parsed = wp_parse_url($url);
         }
@@ -81,7 +84,8 @@ class Sanitizer
             return false;
         }
 
-        if (strtolower($parsed['host']) !== strtolower($home['host'])) {
+        if (strtolower($parsed['host']) !== strtolower($home['host']) || ($parsed['scheme'] ?? '') !== $home['scheme']
+            || ($parsed['port'] ?? null) !== ($home['port'] ?? null) || isset($parsed['user']) || isset($parsed['pass'])) {
             return false;
         }
 
@@ -136,10 +140,14 @@ class Sanitizer
         return esc_url_raw($scheme . '://' . $host . $request);
     }
 
+    public static function page_url(string $key): string
+    {
+        return preg_replace('#^(https?://[^/]+).*$#i', '$1', home_url('/')) . $key;
+    }
+
     public static function resolve_post_id(string $normalized_url): int
     {
-        $path = strtok($normalized_url, '?');
-        $full = home_url($path);
+        $full = self::page_url($normalized_url);
         $post_id = url_to_postid($full);
 
         return $post_id ? (int) $post_id : 0;

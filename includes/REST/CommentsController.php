@@ -138,27 +138,16 @@ class CommentsController
         if ($approval && !$show_email) {
             unset($approval['reviewer_email']);
         }
-        $counts = [
-            'total' => $normalized ? $this->repository->count_comments_for_page((int) $reviewer['session_id'], $normalized) : count($formatted),
-            'open' => $normalized ? $this->repository->count_open_comments_for_page((int) $reviewer['session_id'], $normalized) : count(array_filter($formatted, static fn($comment) => 'resolved' !== ($comment['status'] ?? ''))),
-            'resolved' => $normalized ? $this->repository->count_resolved_comments_for_page((int) $reviewer['session_id'], $normalized) : count(array_filter($formatted, static fn($comment) => 'resolved' === ($comment['status'] ?? ''))),
-        ];
-
+        $response = ['comments' => $formatted, 'approval' => $approval,
+            'counts' => $this->repository->page_counts((int) $reviewer['session_id'], $normalized)];
         if (!empty($request->get_param('sync'))) {
-            return rest_ensure_response([
-                'comments' => $formatted,
-                'approval' => $approval,
-                'counts' => $counts,
-                'server_time' => current_time('mysql'),
-                'partial' => '' !== $updated_since,
-            ]);
+            $response['server_time'] = current_time('mysql');
+            $response['partial'] = '' !== $updated_since;
         }
-
-        return rest_ensure_response([
-            'comments' => $formatted,
-            'approval' => $approval,
-            'counts' => $counts,
-        ]);
+        $response = rest_ensure_response($response);
+        $response->header('Cache-Control', 'private, no-store');
+        $response->header('Vary', 'X-Proofment-Reviewer, Cookie');
+        return $response;
     }
 
     public function create_comment(WP_REST_Request $request)
@@ -189,7 +178,7 @@ class CommentsController
         $data = [
             'session_id' => (int) $reviewer['session_id'],
             'reviewer_session_id' => (int) $reviewer['reviewer_session_id'],
-            'page_url' => esc_url_raw($url),
+            'page_url' => Sanitizer::page_url($normalized),
             'normalized_page_url' => $normalized,
             'post_id' => Sanitizer::resolve_post_id($normalized),
             'dom_selector' => Sanitizer::text_field((string) $request->get_param('dom_selector'), 255),

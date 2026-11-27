@@ -54,7 +54,7 @@
       '<div class="proofment-website-client-feedback-review-actions">' +
         '<button class="proofment-website-client-feedback-primary" data-action="feedback">Leave feedback</button>' +
         '<button data-action="comments">Comments <span data-comment-count>0</span></button>' +
-        '<button data-action="approve">Approve page</button>' +
+        '<button data-action="round-summary">Round summary</button><button data-action="approve">Approve page</button>' +
         '<button data-action="exit">Exit</button>' +
       '</div>' +
     '</div>' +
@@ -271,7 +271,7 @@
     var copySpan = bar.querySelector('.proofment-website-client-feedback-review-copy span');
     if (copyStrong) copyStrong.textContent = 'Website Review';
     if (copySpan) copySpan.innerHTML = 'Browse around the site normally.<br>' + identityLabel();
-    actions.innerHTML = '<button class="proofment-website-client-feedback-primary" data-action="feedback">Leave feedback</button><button data-action="comments">Comments <span data-comment-count>0</span></button><button data-action="approve">Approve page</button><button data-action="exit">Exit</button>';
+    actions.innerHTML = '<button class="proofment-website-client-feedback-primary" data-action="feedback">Leave feedback</button><button data-action="comments">Comments <span data-comment-count>0</span></button><button data-action="round-summary">Round summary</button><button data-action="approve">Approve page</button><button data-action="exit">Exit</button>';
     updateCount();
     document.documentElement.classList.remove('proofment-website-client-feedback-comment-mode');
     hideCursorLabel();
@@ -453,11 +453,11 @@
 
   function panelSummary() {
     return {
-      total: state.comments.filter(function (comment) { return comment.status !== 'resolved'; }).length,
-      open: state.comments.filter(function (comment) { return comment.status !== 'resolved'; }).length,
-      normal: state.comments.filter(function (comment) { return comment.priority !== 'high' && comment.status !== 'resolved'; }).length,
-      high: state.comments.filter(function (comment) { return comment.priority === 'high' && comment.status !== 'resolved'; }).length,
-      resolved: state.comments.filter(function (comment) { return comment.status === 'resolved'; }).length
+      total: state.pageCounts.open,
+      open: state.pageCounts.open,
+      normal: state.pageCounts.normal || 0,
+      high: state.pageCounts.high || 0,
+      resolved: state.pageCounts.resolved
     };
   }
 
@@ -797,7 +797,7 @@
     [bar].forEach(function (element) {
       if (!element || element.hidden) return;
       var rect = element.getBoundingClientRect();
-      if (!rect.height) return;
+      if (!rect.height || (cfg.settings && cfg.settings.toolbar_position === 'top')) return;
       reserve = Math.max(reserve, Math.max(0, window.innerHeight - rect.top));
     });
     return reserve;
@@ -875,10 +875,14 @@
     var button = event.target.closest('[data-action]');
     if (!button) return;
     if (button.disabled) return;
+    var helper = root.querySelector('.proofment-website-client-feedback-helper');
+    if (helper) helper.remove();
     var action = button.getAttribute('data-action');
+    if (action !== 'round-summary') closeRoundSummary();
     if (action === 'feedback') startCommentMode();
     if (action === 'comments') openPanel();
     if (action === 'cancel-comment') cancelCommentMode();
+    if (action === 'round-summary') openRoundSummary();
     if (action === 'approve') openApproval();
     if (action === 'exit') exitReview();
   });
@@ -985,6 +989,69 @@
       button.textContent = 'Copied';
       window.setTimeout(function () { button.textContent = '\u{1f517} Copy link'; }, 2500);
     }).catch(fallback);
+  }
+
+  function closeRoundSummary() {
+    var summary = root.querySelector('[data-round-summary]');
+    if (summary) summary.remove();
+    var url = new URL(window.location.href);
+    if (url.searchParams.has('proofment_summary')) {
+      url.searchParams.delete('proofment_summary');
+      window.history.replaceState({}, '', url.toString());
+    }
+  }
+
+  function openRoundSummary(requestedRound) {
+    var previous = root.querySelector('[data-round-summary]');
+    if (previous) previous.remove();
+    closePanel();
+    var summary = document.createElement('aside');
+    summary.className = 'proofment-website-client-feedback-panel is-open';
+    summary.setAttribute('data-round-summary', '');
+    summary.setAttribute('aria-label', 'Round summary');
+    summary.innerHTML = '<header><h2>Round summary</h2><button type="button">Close</button></header><div role="status">Loading pages…</div>';
+    root.appendChild(summary);
+    var close = summary.querySelector('button');
+    close.focus();
+    close.onclick = function () {
+      closeRoundSummary();
+      var trigger = root.querySelector('[data-action="round-summary"]');
+      if (trigger) trigger.focus();
+    };
+    var path = 'review/summary?current_url=' + encodeURIComponent(window.location.href) +
+      '&round=' + encodeURIComponent(requestedRound || cfg.activeSessionId);
+    var body = summary.querySelector('[role="status"]');
+    window.fetch(freshUrl(path), {
+      headers: { 'X-Proofment-Reviewer': cfg.reviewerSecret }, cache: 'no-store', credentials: 'same-origin'
+    }).then(function (res) {
+      if (!res.ok) throw new Error('Unable to open this round summary.');
+      return res.json();
+    }).then(function (data) {
+      summary.querySelector('h2').textContent = data.name;
+      body.textContent = data.pages.length ? '' : 'There are no pages in this round yet.';
+      data.pages.forEach(function (page) {
+        var row = document.createElement('article');
+        row.className = 'proofment-website-client-feedback-comment-card';
+        var link = document.createElement('a');
+        var url = new URL(page.url);
+        if (url.origin !== window.location.origin) return;
+        if (page.thread) url.searchParams.set('proofment_comment', page.thread);
+        link.href = url.toString();
+        link.textContent = page.page;
+        var details = document.createElement('p');
+        details.textContent = label(page.status) + ' · ' + page.open + ' open · ' + page.resolved + ' resolved' +
+          (page.updated_at ? ' · ' + page.updated_at : '');
+        row.appendChild(link);
+        row.appendChild(details);
+        body.appendChild(row);
+      });
+    }).catch(function () {
+      body.textContent = 'This summary is unavailable. ';
+      var access = document.createElement('button');
+      access.textContent = 'Enter private review link';
+      access.onclick = function () { summary.remove(); window.ProofmentWebsiteClientFeedbackRequestAccess(); };
+      body.appendChild(access);
+    });
   }
 
   function openSharedComment() {
@@ -1311,7 +1378,10 @@
       jumpToComment(cfg.adminPreviewComment);
     } else {
       startLiveUpdates();
-      if (new URL(window.location.href).searchParams.has('proofment_comment')) {
+      var sharedRound = new URL(window.location.href).searchParams.get('proofment_summary');
+      if (sharedRound) {
+        openRoundSummary(sharedRound);
+      } else if (new URL(window.location.href).searchParams.has('proofment_comment')) {
         initialLoad.then(openSharedComment).catch(function () {});
       } else {
         showHelper();

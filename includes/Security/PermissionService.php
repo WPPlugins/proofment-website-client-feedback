@@ -144,6 +144,14 @@ class PermissionService
         return true;
     }
 
+    public function starting_page(array $session, string $url): string
+    {
+        if (false !== strpos($url, '*') || !$this->url_allowed($session, $url)) {
+            return '';
+        }
+        return Sanitizer::page_url(Sanitizer::normalize_url($url));
+    }
+
     public function url_allowed(array $session, string $url): bool
     {
         $normalized = Sanitizer::normalize_url($url);

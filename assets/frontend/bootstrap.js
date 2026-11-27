@@ -141,6 +141,11 @@
     });
   }
 
+  function hasSharedTarget() {
+    var params = new URL(window.location.href).searchParams;
+    return params.has('proofment_comment') || params.has('proofment_summary');
+  }
+
   function showCommentAccessPrompt() {
     if (document.querySelector('[data-proofment-comment-access]')) return;
     addIdentityStyles();
@@ -149,7 +154,7 @@
     root.setAttribute('data-proofment-comment-access', '1');
     root.innerHTML = '<div class="proofment-website-client-feedback-identity-backdrop"></div>' +
       '<form class="proofment-website-client-feedback-identity-modal" aria-label="Access review">' +
-      '<h2>Access this review</h2><p>Enter the private review link shared with you to view this comment.</p>' +
+      '<h2>Access this review</h2><p>Enter the private review link shared with you to open this review.</p>' +
       '<label>Private review link<input name="invite" type="url" required autocomplete="off"></label>' +
       '<div class="proofment-website-client-feedback-identity-error" role="alert"></div>' +
       '<button type="submit">Continue</button> <button type="button" data-cancel>Cancel</button></form>';
@@ -469,12 +474,12 @@
     }
 
     if (!cfg.hasInviteAccess && !cookieValue('proofment_website_client_feedback_has_invite')) {
-      if (new URL(window.location.href).searchParams.has('proofment_comment')) showCommentAccessPrompt();
+      if (hasSharedTarget()) showCommentAccessPrompt();
       return false;
     }
     return inviteState().then(function (state) {
       if (!state || !state.has_invite_access) {
-        if (new URL(window.location.href).searchParams.has('proofment_comment')) showCommentAccessPrompt();
+        if (hasSharedTarget()) showCommentAccessPrompt();
         return false;
       }
 
@@ -490,6 +495,6 @@
       return true;
     });
   }).catch(function () {
-    if (new URL(window.location.href).searchParams.has('proofment_comment')) showCommentAccessPrompt();
+    if (hasSharedTarget()) showCommentAccessPrompt();
   });
 })();

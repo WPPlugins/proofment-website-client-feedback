@@ -192,6 +192,12 @@ class Schema
             KEY activity_type (activity_type),
             KEY created_at (created_at)
         ) {$charset};");
+        foreach ([$sessions, $reviewer_sessions, $comments, $replies, $approvals, $activity] as $table) {
+            $status = $wpdb->get_row($wpdb->prepare('SHOW TABLE STATUS LIKE %s', $wpdb->esc_like($table)), ARRAY_A);
+            if (!$status || ('InnoDB' !== $status['Engine'] && false === $wpdb->query("ALTER TABLE {$table} ENGINE=InnoDB"))) {
+                return false;
+            }
+        }
         return self::backfill_pages();
     }
 
@@ -201,6 +207,10 @@ class Schema
         $comments = self::table('comments');
         $approvals = self::table('page_approvals');
         foreach ([$comments => 'comment_id', $approvals => 'approval_id'] as $table => $id) {
+            $column = $wpdb->get_row("SHOW COLUMNS FROM {$table} WHERE Field = 'normalized_page_url'", ARRAY_A);
+            if (!$column || 'text' !== strtolower($column['Type'])) {
+                return false;
+            }
             do {
                 $rows = $wpdb->get_results("SELECT {$id}, page_url FROM {$table} WHERE page_hash IS NULL ORDER BY {$id} LIMIT 250", ARRAY_A);
                 if ($wpdb->last_error) {
@@ -235,6 +245,7 @@ class Schema
         if (!$wpdb->get_var($index) && false === $wpdb->query("ALTER TABLE {$approvals} ADD UNIQUE KEY decision_page (session_id,page_hash)")) {
             return false;
         }
-        return count($wpdb->get_results($index)) === 2;
+        $columns = $wpdb->get_results($index, ARRAY_A);
+        return array_column($columns, 'Column_name') === ['session_id', 'page_hash'];
     }
 }

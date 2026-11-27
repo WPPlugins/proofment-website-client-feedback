@@ -346,7 +346,7 @@ class Notifications
                 __('Priority', 'proofment-website-client-feedback') => ucfirst((string) ($data['priority'] ?? 'normal')),
             ],
             (string) ($data['comment_text'] ?? ''),
-            admin_url('admin.php?page=proofment-website-client-feedback-comments'),
+            add_query_arg('proofment_website_client_feedback_admin_comment', $comment_id, $data['page_url']),
             __('Review in admin', 'proofment-website-client-feedback')
         );
     }
@@ -372,7 +372,7 @@ class Notifications
                 esc_html__('Reply', 'proofment-website-client-feedback'),
                 nl2br(esc_html((string) ($reply['reply_text'] ?? '')))
             ),
-            admin_url('admin.php?page=proofment-website-client-feedback-comments'),
+            add_query_arg('proofment_website_client_feedback_admin_comment', (int) $comment['comment_id'], $comment['page_url']),
             __('Review in admin', 'proofment-website-client-feedback')
         );
     }
@@ -392,7 +392,7 @@ class Notifications
                 __('Status', 'proofment-website-client-feedback') => $this->approvalLabel((string) ($data['status'] ?? '')),
             ],
             '',
-            admin_url('admin.php?page=proofment-website-client-feedback-approvals'),
+            add_query_arg('round', (int) $data['session_id'], admin_url('admin.php?page=proofment-website-client-feedback-sessions')),
             __('Review in admin', 'proofment-website-client-feedback')
         );
     }

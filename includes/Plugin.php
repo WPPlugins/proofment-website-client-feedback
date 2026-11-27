@@ -69,8 +69,8 @@ class Plugin
                 if (!Schema::create_or_update()) {
                     return;
                 }
-            (new Repository())->ensure_session_invite_codes(new TokenService());
-            update_option('proofment_website_client_feedback_db_version', PROOFMENT_WEBSITE_CLIENT_FEEDBACK_DB_VERSION, false);
+                (new Repository())->ensure_session_invite_codes(new TokenService());
+                update_option('proofment_website_client_feedback_db_version', PROOFMENT_WEBSITE_CLIENT_FEEDBACK_DB_VERSION, false);
             } finally {
                 $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $lock));
             }

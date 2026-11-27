@@ -119,7 +119,7 @@ class ApprovalsController
         $id = $this->repository->upsert_approval([
             'session_id' => (int) $reviewer['session_id'],
             'reviewer_session_id' => (int) $reviewer['reviewer_session_id'],
-            'page_url' => esc_url_raw($url),
+            'page_url' => Sanitizer::page_url($normalized),
             'normalized_page_url' => $normalized,
             'post_id' => Sanitizer::resolve_post_id($normalized),
             'status' => $status,

@@ -13,6 +13,7 @@ use Herospace\ProofmentWebsiteClientFeedback\Security\PermissionService;
 use Herospace\ProofmentWebsiteClientFeedback\Security\RateLimiter;
 use Herospace\ProofmentWebsiteClientFeedback\Security\Sanitizer;
 use Herospace\ProofmentWebsiteClientFeedback\Security\TokenService;
+use Herospace\ProofmentWebsiteClientFeedback\Database\RoundSummary;
 use WP_Error;
 use WP_REST_Request;
 
@@ -35,6 +36,12 @@ class SessionsController
 
     public function register(): void
     {
+        register_rest_route(Routes::NAMESPACE, '/review/summary', [
+            'methods' => 'GET',
+            'permission_callback' => [$this, 'summary_allowed'],
+            'callback' => [$this, 'round_summary'],
+        ]);
+
         register_rest_route(Routes::NAMESPACE, '/review/exchange', [
             'methods' => 'POST',
             'callback' => [$this, 'exchange_token'],
@@ -89,6 +96,31 @@ class SessionsController
             'callback' => [$this, 'admin_regenerate_token'],
             'permission_callback' => [$this, 'admin_mutation_allowed'],
         ]);
+    }
+
+    public function summary_allowed(WP_REST_Request $request)
+    {
+        $reviewer = $this->permissions->validate_reviewer_secret((string) $request->get_header('X-Proofment-Reviewer'), (string) $request['current_url']);
+        if (is_wp_error($reviewer)) {
+            return $reviewer;
+        }
+        $session_id = (int) $reviewer['session_id'];
+        if ($request->has_param('round') && $session_id !== absint($request['round'])) {
+            return new WP_Error('wrong_round', 'Open the private invite for this round.', ['status' => 403]);
+        }
+        $request->set_param('_verified_round', $session_id);
+        return true;
+    }
+
+    public function round_summary(WP_REST_Request $request)
+    {
+        $session = $this->repository->get_session((int) $request['_verified_round']);
+        if (!$session || !$this->permissions->session_is_active($session)) {
+            return new WP_Error('unavailable', 'This round is unavailable.', ['status' => 403]);
+        }
+        $response = rest_ensure_response(['name' => $session['session_name'], 'pages' => (new RoundSummary())->pages($session)]);
+        $this->apply_no_cache_headers($response);
+        return $response;
     }
 
     public function admin_allowed(): bool
@@ -347,10 +379,30 @@ class SessionsController
         $expires = Sanitizer::text_field((string) $request->get_param('expires_at'), 30);
 
         $entry = esc_url_raw((string) $request->get_param('entry_url') ?: home_url('/'));
-        if (!(new \Herospace\ProofmentWebsiteClientFeedback\Security\PermissionService())->url_allowed(['scope_type' => $scope, 'allowed_url_patterns' => wp_json_encode((array) $request->get_param('allowed_url_patterns'))], $entry)) {
+        $entry = $this->permissions->starting_page(['scope_type' => $scope, 'allowed_url_patterns' => wp_json_encode((array) $request->get_param('allowed_url_patterns'))], $entry);
+        if ('' === $entry) {
             return new WP_Error('invalid_entry_url', __('Choose a starting page inside the round scope.', 'proofment-website-client-feedback'), ['status' => 400]);
         }
 
+        if (!$request->has_param('expires_at')) {
+            $defaults = get_option('proofment_website_client_feedback_settings', []);
+            $days = max(1, min(365, (int) ($defaults['default_expiration_days'] ?? 14)));
+            $expires = current_datetime()->modify('+' . $days . ' days')->setTime(23, 59, 59)->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+        } elseif ('' !== $expires) {
+            $date_only = strlen($expires) === 10;
+            $format = $date_only ? 'Y-m-d' : 'Y-m-d H:i:s';
+            $date = \DateTimeImmutable::createFromFormat('!' . $format, $expires, $date_only ? wp_timezone() : new \DateTimeZone('UTC'));
+            if (!$date || $date->format($format) !== $expires) {
+                return new WP_Error('invalid_expiry', 'Enter a valid expiration date.', ['status' => 400]);
+            }
+            if ($date_only) {
+                $date = $date->setTime(23, 59, 59);
+            }
+            if ($date->getTimestamp() <= time()) {
+                return new WP_Error('invalid_expiry', 'Expiration must be in the future.', ['status' => 400]);
+            }
+            $expires = $date->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+        }
         $data = [
             'session_name' => Sanitizer::text_field((string) $request->get_param('session_name')),
             'scope_type' => $scope,
@@ -361,6 +413,11 @@ class SessionsController
             'settings' => [],
         ];
 
+        $pages = RoundSummary::checklist(['scope_type' => $scope, 'allowed_url_patterns' => wp_json_encode($data['allowed_url_patterns'])], (array) $request->get_param('planned_pages'));
+        if (is_wp_error($pages)) {
+            return $pages;
+        }
+        $data['settings']['planned_pages'] = $pages;
         if ('' === $data['session_name']) {
             return new WP_Error('proofment_website_client_feedback_missing_name', __('A session name is required.', 'proofment-website-client-feedback'), ['status' => 400]);
         }

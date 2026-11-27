@@ -10,6 +10,8 @@ namespace Herospace\ProofmentWebsiteClientFeedback\Admin;
 use Herospace\ProofmentWebsiteClientFeedback\Activator;
 use Herospace\ProofmentWebsiteClientFeedback\Capabilities;
 use Herospace\ProofmentWebsiteClientFeedback\Database\Repository;
+use Herospace\ProofmentWebsiteClientFeedback\Database\RoundSummary;
+use Herospace\ProofmentWebsiteClientFeedback\Security\PermissionService;
 use Herospace\ProofmentWebsiteClientFeedback\Email\Notifications;
 use Herospace\ProofmentWebsiteClientFeedback\Security\Sanitizer;
 use Herospace\ProofmentWebsiteClientFeedback\Security\TokenService;
@@ -98,15 +100,21 @@ class Pages
 
         check_admin_referer('proofment_website_client_feedback_action', 'proofment_website_client_feedback_nonce');
 
-        if ('create_session' === $action) {
+        if ('save_round' === $action) {
+            $this->save_round();
+        } elseif ('create_session' === $action) {
             $this->handle_create_session();
         } elseif ('regenerate_token' === $action) {
             $this->handle_regenerate_token();
         } elseif ('disable_session' === $action) {
-            $this->repository->update_session_status($this->request_post_int('session_id'), 'disabled');
+            if (!$this->repository->update_session_status($this->request_post_int('session_id'), 'disabled')) {
+                wp_die('Unable to update review round.', '', ['back_link' => true]);
+            }
             $this->redirect('proofment-website-client-feedback-sessions', ['proofment_website_client_feedback_notice' => 'disabled']);
         } elseif ('delete_session' === $action) {
-            $this->repository->delete_session($this->request_post_int('session_id'));
+            if (!$this->repository->delete_session($this->request_post_int('session_id'))) {
+                wp_die('Unable to update review round.', '', ['back_link' => true]);
+            }
             $this->redirect('proofment-website-client-feedback-sessions', ['proofment_website_client_feedback_notice' => 'deleted']);
         } elseif ('update_comment_status' === $action) {
             $status = Sanitizer::enum($this->request_post_raw('status'), ['open', 'resolved'], '');
@@ -170,6 +178,11 @@ class Pages
     public function sessions(): void
     {
         $this->header(__('Review Rounds', 'proofment-website-client-feedback'));
+        if ($this->request_get_int('round')) {
+            $this->summary($this->request_get_int('round'));
+            $this->footer();
+            return;
+        }
         $this->one_time_link_notice();
         $sessions = $this->repository->list_sessions();
         ?>
@@ -195,10 +208,11 @@ class Pages
                                 <td><strong><?php echo esc_html($session['session_name']); ?></strong></td>
                                 <td><span class="proofment-website-client-feedback-badge"><?php echo esc_html($this->label('active' === $session['status'] && !empty($session['expires_at']) && strtotime($session['expires_at']) <= time() ? 'expired' : $session['status'])); ?></span></td>
                                 <td><?php echo esc_html($this->label($session['scope_type'])); ?></td>
-                                <td><?php echo esc_html($session['expires_at'] ?: __('Never', 'proofment-website-client-feedback')); ?></td>
+                                <td><?php echo esc_html(!empty($session['expires_at']) ? get_date_from_gmt($session['expires_at']) : __('Never', 'proofment-website-client-feedback')); ?></td>
                                 <td><?php echo esc_html((string) $session['open_comments']); ?></td>
                                 <td><?php echo esc_html((string) $session['approved_pages']); ?></td>
                                 <td class="proofment-website-client-feedback-actions">
+                                    <a class="button" href="<?php echo esc_url(add_query_arg('round', (int) $session['session_id'])); ?>">Round summary</a>
                                     <?php $this->action_button('regenerate_token', (int) $session['session_id'], __('Regenerate private link', 'proofment-website-client-feedback')); ?>
                                     <?php $this->action_button('disable_session', (int) $session['session_id'], __('Disable', 'proofment-website-client-feedback')); ?>
                                     <?php $this->action_button('delete_session', (int) $session['session_id'], __('Delete', 'proofment-website-client-feedback'), 'delete'); ?>
@@ -242,6 +256,7 @@ class Pages
                     <details class="proofment-website-client-feedback-advanced">
                         <summary><?php esc_html_e('Advanced options', 'proofment-website-client-feedback'); ?></summary>
                         <div class="proofment-website-client-feedback-form-field">
+                            <label>Pages to review (one URL per line)<textarea name="planned_pages" rows="3"></textarea></label>
                             <label>Starting page<input type="url" name="entry_url" value="<?php echo esc_url(home_url('/')); ?>"></label>
                             <label for="proofment-website-client-feedback-url-patterns"><?php esc_html_e('URL pattern rules', 'proofment-website-client-feedback'); ?></label>
                             <textarea id="proofment-website-client-feedback-url-patterns" name="allowed_url_patterns" rows="3" placeholder="/services/*"></textarea>
@@ -546,6 +561,62 @@ class Pages
         $this->footer();
     }
 
+    private function planned_pages(array $session): array
+    {
+        $pages = RoundSummary::checklist($session, preg_split('/\R+/', $this->request_post_raw('planned_pages')));
+        if (is_wp_error($pages)) {
+            wp_die(esc_html($pages->get_error_message()), '', ['back_link' => true]);
+        }
+        return $pages;
+    }
+
+    private function save_round(): void
+    {
+        $id = $this->request_post_int('session_id');
+        $session = $this->repository->get_session($id);
+        $entry = esc_url_raw($this->request_post_raw('entry_url'));
+        $entry = $session ? (new PermissionService())->starting_page($session, $entry) : '';
+        if ('' === $entry) {
+            wp_die('Choose a starting page inside the round scope.', '', ['back_link' => true]);
+        }
+        if (!$this->repository->update_round_pages($session, $entry, $this->planned_pages($session))) {
+            wp_die('Unable to save review round.', '', ['back_link' => true]);
+        }
+        $this->redirect('proofment-website-client-feedback-sessions', ['round' => $id]);
+    }
+
+    private function summary(int $id): void
+    {
+        $session = $this->repository->get_session($id);
+        if (!$session) {
+            wp_die('Round unavailable.');
+        }
+        $settings = json_decode((string) $session['settings_json'], true);
+        $link = add_query_arg('proofment_summary', $id, $session['entry_url']);
+        ?>
+        <h2><?php echo esc_html($session['session_name']); ?></h2>
+        <?php if ($this->repository->has_unknown_pages($id)) : ?>
+            <p role="alert">Some older records have an unrecognized page URL. Check the original URLs in the round export before signing off.</p>
+        <?php endif; ?>
+        <div><input type="text" readonly aria-label="Private summary link" value="<?php echo esc_url($link); ?>">
+        <button type="button" class="button proofment-website-client-feedback-copy">Copy summary link</button></div>
+        <table class="widefat striped"><thead><tr><th>Page</th><th>Decision</th><th>Open</th><th>Resolved</th><th>Latest activity</th></tr></thead><tbody>
+        <?php foreach ((new RoundSummary())->pages($session) as $page) : ?>
+            <tr><td><a href="<?php echo esc_url($page['thread'] ? $this->admin_comment_preview_url($page['thread'], $page['url']) : $page['url']); ?>"><?php echo esc_html($page['page']); ?></a></td>
+            <td><?php echo esc_html(ucfirst(str_replace('_', ' ', $page['status']))); ?></td><td><?php echo (int) $page['open']; ?></td><td><?php echo (int) $page['resolved']; ?></td><td><?php echo esc_html($page['updated_at'] ?: '—'); ?></td></tr>
+        <?php endforeach; ?>
+        </tbody></table>
+        <form method="post">
+            <?php wp_nonce_field('proofment_website_client_feedback_action', 'proofment_website_client_feedback_nonce'); ?>
+            <input type="hidden" name="proofment_website_client_feedback_action" value="save_round">
+            <input type="hidden" name="session_id" value="<?php echo (int) $id; ?>">
+            <p><label>Starting page <input type="url" required name="entry_url" value="<?php echo esc_url($session['entry_url']); ?>"></label></p>
+            <p><label>Pages to review (one URL per line)<br><textarea name="planned_pages" rows="5" class="large-text"><?php echo esc_textarea(implode("\n", $settings['planned_pages'] ?? [])); ?></textarea></label></p>
+            <button class="button button-primary">Save round</button>
+        </form>
+        <?php
+    }
+
     private function handle_create_session(): void
     {
         $tokens = new TokenService();
@@ -559,7 +630,8 @@ class Pages
         }
 
         $entry = esc_url_raw($this->request_post_raw('entry_url') ?: home_url('/'));
-        if (!(new \Herospace\ProofmentWebsiteClientFeedback\Security\PermissionService())->url_allowed(['scope_type' => $scope_type, 'allowed_url_patterns' => wp_json_encode($patterns)], $entry)) {
+        $entry = (new PermissionService())->starting_page(['scope_type' => $scope_type, 'allowed_url_patterns' => wp_json_encode($patterns)], $entry);
+        if ('' === $entry) {
             wp_die(esc_html__('Choose a starting page inside the round scope.', 'proofment-website-client-feedback'), '', ['back_link' => true]);
         }
 
@@ -583,6 +655,7 @@ class Pages
             $expires = $date->setTime(23, 59, 59)->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');
         }
 
+        $pages = $this->planned_pages(['scope_type' => $scope_type, 'allowed_url_patterns' => wp_json_encode($patterns)]);
         $id = $this->repository->create_session([
             'session_name' => Sanitizer::text_field($this->request_post_raw('session_name')),
             'scope_type' => $scope_type,
@@ -590,7 +663,7 @@ class Pages
             'allowed_url_patterns' => array_map(static fn($v) => Sanitizer::text_field($v, 191), $patterns),
             'expires_at' => $expires ?: null,
             'entry_url' => $entry,
-            'settings' => [],
+            'settings' => ['planned_pages' => $pages],
         ], $tokens->hash_secret($raw), $invite_code);
 
         if (!$id) {

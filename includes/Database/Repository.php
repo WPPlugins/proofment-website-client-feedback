@@ -179,6 +179,14 @@ class Repository
         }
     }
 
+    public function update_round_pages(array $session, string $entry, array $pages): bool
+    {
+        global $wpdb;
+        $settings = json_decode((string) $session['settings_json'], true) ?: [];
+        $settings['planned_pages'] = $pages;
+        return false !== $wpdb->update(Schema::table('sessions'), ['entry_url' => $entry, 'settings_json' => wp_json_encode($settings)], ['session_id' => $session['session_id']]);
+    }
+
     public function update_session_entry_url(int $session_id, string $entry_url): bool
     {
         global $wpdb;
@@ -196,20 +204,16 @@ class Repository
     {
         global $wpdb;
 
-        foreach (['activity', 'page_approvals', 'replies', 'comments', 'reviewer_sessions'] as $name) {
-            if ('replies' === $name) {
-                $comment_ids = $wpdb->get_col($wpdb->prepare('SELECT comment_id FROM ' . Schema::table('comments') . ' WHERE session_id = %d', $session_id));
-                if ($comment_ids) {
-                    $placeholders = implode(',', array_fill(0, count($comment_ids), '%d'));
-                    $sql = 'DELETE FROM ' . Schema::table('replies') . ' WHERE comment_id IN (' . $placeholders . ')';
-                    $wpdb->query($wpdb->prepare($sql, ...$comment_ids));
-                }
-                continue;
-            }
-            $wpdb->delete(Schema::table($name), ['session_id' => $session_id], ['%d']);
+        if (!$this->lock_round($session_id)) {
+            return false;
         }
-
-        return false !== $wpdb->delete(Schema::table('sessions'), ['session_id' => $session_id], ['%d']);
+        $comments = Schema::table('comments');
+        $replies = Schema::table('replies');
+        $ok = false !== $wpdb->query($wpdb->prepare("DELETE r FROM {$replies} r JOIN {$comments} c ON c.comment_id = r.comment_id WHERE c.session_id = %d", $session_id));
+        foreach (['activity', 'page_approvals', 'comments', 'reviewer_sessions', 'sessions'] as $table) {
+            $ok = $ok && false !== $wpdb->delete(Schema::table($table), ['session_id' => $session_id], ['%d']);
+        }
+        return $this->finish_write($ok);
     }
 
     public function create_reviewer_session(array $session, string $secret_hash, array $identity, string $ip, string $ua): int
@@ -425,6 +429,20 @@ class Repository
         } while (count($rows) === 300);
     }
 
+    public function page_counts(int $round, string $page): array
+    {
+        global $wpdb;
+        $table = Schema::table('comments');
+        $counts = $wpdb->get_row($wpdb->prepare("SELECT COUNT(*) AS total,
+            COUNT(CASE WHEN status <> 'resolved' THEN 1 END) AS open_count,
+            COUNT(CASE WHEN status <> 'resolved' AND priority = 'high' THEN 1 END) AS high_count
+            FROM {$table} WHERE session_id = %d AND page_hash = %s", $round, hash('sha256', $page)), ARRAY_A);
+        $open = (int) $counts['open_count'];
+        $high = (int) $counts['high_count'];
+        return ['total' => (int) $counts['total'], 'open' => $open, 'high' => $high,
+            'normal' => $open - $high, 'resolved' => (int) $counts['total'] - $open];
+    }
+
     public function count_open_comments_for_page(int $session_id, string $normalized_url): int
     {
         global $wpdb;
@@ -568,17 +586,17 @@ class Repository
         $args[] = $limit;
         $args[] = $limit * (max(1, (int) ($filters['page'] ?? 1)) - 1);
 
-        if ($args) {
-            return $wpdb->get_results($wpdb->prepare($sql, $args), ARRAY_A);
-        }
-
-        return $wpdb->get_results($sql, ARRAY_A);
+        return $wpdb->get_results($wpdb->prepare($sql, $args), ARRAY_A);
     }
 
     public function create_reply(array $data): int
     {
         global $wpdb;
 
+        $comment = $this->get_comment($data['comment_id']);
+        if (!$comment || !$this->lock_round((int) $comment['session_id'])) {
+            return 0;
+        }
         $now = current_time('mysql');
         $inserted = $wpdb->insert(
             Schema::table('replies'),
@@ -594,12 +612,11 @@ class Repository
             ['%d', '%s', '%s', '%s', '%s', '%s', '%s']
         );
 
-        if (!$inserted) {
+        $id = (int) $wpdb->insert_id;
+        $saved = $inserted && false !== $wpdb->update(Schema::table('comments'), ['updated_at' => $now], ['comment_id' => $data['comment_id']], ['%s'], ['%d']);
+        if (!$this->finish_write($saved)) {
             return 0;
         }
-        $id = (int) $wpdb->insert_id;
-        $wpdb->update(Schema::table('comments'), ['updated_at' => $now], ['comment_id' => $data['comment_id']], ['%s'], ['%d']);
-        $comment = $this->get_comment($data['comment_id']);
         $this->log_activity((int) ($comment['session_id'] ?? 0), $data['author_type'], (int) ($data['actor_id'] ?? 0), 'reply_created', 'reply', $id, __('Reply created.', 'proofment-website-client-feedback'));
         do_action('proofment_website_client_feedback_after_reply_created', $id, $data);
 
@@ -702,7 +719,7 @@ class Repository
         if (!$this->lock_round($data['session_id'])) {
             return 0;
         }
-        if ('needs_work' !== $data['status'] && ($this->count_open_comments_for_page($data['session_id'], $data['normalized_page_url']) || $this->has_unknown_pages($data['session_id']) || $wpdb->last_error)) {
+        if ('needs_work' !== $data['status'] && ($this->count_open_comments_for_page($data['session_id'], $data['normalized_page_url']) || $wpdb->last_error || $this->has_unknown_pages($data['session_id']))) {
             $this->finish_write(false);
             return 0;
         }
